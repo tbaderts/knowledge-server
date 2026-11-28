@@ -1,0 +1,66 @@
+# Golden query set for the retrieval eval (recall@5, MRR) against the sample knowledge repository
+# (examples/sample-knowledge, repository name "sample").
+#
+# Each query lists the documents a good retriever should surface in its top results. A query counts
+# as "recalled" if ANY expected document appears in the top 5 hits (document level, anchors not
+# required). Phrase queries the way a coding agent or a new colleague would ask, not as exact
+# title matches: vocabulary mismatch is what we are measuring.
+#
+# Optional keys: `baseline` (floors for recall@5 and MRR; the test's defaults apply otherwise) and
+# `excludeFolders` (top-level folders that need no query). Another repository's golden set can be
+# run with -Pkb.eval.repository=<name>=<dir> -Pkb.eval.golden=<file>.
+
+queries:
+  - query: "what states can a loan be in"
+    expected:
+      - sample/concepts/loan-lifecycle.md
+
+  - query: "when does a borrowed book become overdue"
+    expected:
+      - sample/concepts/loan-lifecycle.md
+      - sample/concepts/late-fees.md
+
+  - query: "how much is the fine for returning late"
+    expected:
+      - sample/concepts/late-fees.md
+
+  - query: "member blocked from borrowing because of unpaid fines"
+    expected:
+      - sample/concepts/late-fees.md
+
+  - query: "queue for a title with no copy available"
+    expected:
+      - sample/concepts/reservations.md
+
+  - query: "how long is a hold kept before it expires"
+    expected:
+      - sample/concepts/reservations.md
+
+  - query: "how many items can a premium member borrow at once"
+    expected:
+      - sample/concepts/membership.md
+
+  - query: "identify a copy by barcode or ISBN"
+    expected:
+      - sample/concepts/catalogue.md
+
+  - query: "why do we keep an audit trail of loan changes"
+    expected:
+      - sample/decisions/ADR-001-event-log-for-loans.md
+
+  - query: "why not run a separate search cluster"
+    expected:
+      - sample/decisions/ADR-002-catalogue-search-engine.md
+
+  - query: "extend the due date of my loan"
+    expected:
+      - sample/guides/renewals.md
+
+  - query: "what front matter fields does a new page need"
+    expected:
+      - sample/guides/contributing.md
+
+  - query: "definition of grace period"
+    expected:
+      - sample/glossary.md
+      - sample/concepts/late-fees.md

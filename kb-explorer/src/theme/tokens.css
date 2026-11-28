@@ -1,0 +1,89 @@
+/* tokens.css - The design tokens: the only place colours and font sizes are written
+ * as values; everything else uses these custom properties.
+ */
+
+:root {
+  /* Surfaces, from the page up */
+  --kb-bg: #0e1318;
+  --kb-surface: #141a21;
+  --kb-surface-raised: #1a222b;
+  --kb-surface-overlay: #212b36;
+  --kb-odd-row: #11171d;
+  --kb-scrim: rgba(5, 8, 11, 0.7);
+
+  /* Text */
+  --kb-text: #d5dce4;
+  --kb-text-muted: #8c99a8;
+  --kb-text-strong: #f2f5f8;
+  --kb-text-on-accent: #06140c;
+
+  /* Brand accent */
+  --kb-accent: #22c55e;
+  --kb-accent-hover: #3fd477;
+  --kb-accent-active: #16a34a;
+  --kb-accent-bg: rgba(34, 197, 94, 0.14);
+  --kb-accent-bg-strong: rgba(34, 197, 94, 0.28);
+
+  /* Tones: status and badge colours, each with a tint for its background */
+  --kb-success: #4ade80;
+  --kb-success-bg: rgba(74, 222, 128, 0.14);
+  --kb-warning: #f5b544;
+  --kb-warning-bg: rgba(245, 181, 68, 0.14);
+  --kb-danger: #f87171;
+  --kb-danger-bg: rgba(248, 113, 113, 0.14);
+  --kb-info: #60a5fa;
+  --kb-info-bg: rgba(96, 165, 250, 0.14);
+  --kb-neutral: #94a3b8;
+  --kb-neutral-bg: rgba(148, 163, 184, 0.14);
+  --kb-violet: #c4a5fd;
+  --kb-violet-bg: rgba(196, 165, 253, 0.14);
+  --kb-orange: #fdba74;
+  --kb-orange-bg: rgba(253, 186, 116, 0.14);
+  --kb-teal: #5eead4;
+  --kb-teal-bg: rgba(94, 234, 212, 0.14);
+
+  /* Borders, inputs, interaction */
+  --kb-border: #273240;
+  --kb-border-light: #2f3b4a;
+  --kb-border-strong: #364354;
+  --kb-border-hover: #46556a;
+  --kb-input-bg: #1a222b;
+  --kb-input-border: #364354;
+  --kb-hover: #1c2530;
+  --kb-selection: #16362a;
+  --kb-focus-ring: rgba(34, 197, 94, 0.45);
+
+  /* JSON viewer */
+  --kb-syntax-keyword: #60a5fa;
+  --kb-syntax-string: #4ade80;
+  --kb-syntax-number: #f5b544;
+  --kb-syntax-property: #c4a5fd;
+  --kb-syntax-punctuation: #8c99a8;
+
+  /* Elevation */
+  --kb-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --kb-shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.5);
+
+  /* Spacing */
+  --kb-space-1: 0.25rem;
+  --kb-space-2: 0.5rem;
+  --kb-space-3: 0.75rem;
+  --kb-space-4: 1rem;
+  --kb-space-5: 1.5rem;
+  --kb-space-6: 2rem;
+
+  /* Shape */
+  --kb-radius-sm: 3px;
+  --kb-radius-md: 6px;
+  --kb-radius-lg: 10px;
+
+  /* Typography: six sizes */
+  --kb-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', 'Roboto', 'Helvetica Neue', sans-serif;
+  --kb-font-mono: 'Cascadia Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  --kb-font-size-2xs: 0.6875rem;
+  --kb-font-size-xs: 0.75rem;
+  --kb-font-size-sm: 0.8125rem;
+  --kb-font-size-md: 0.875rem;
+  --kb-font-size-lg: 1rem;
+  --kb-font-size-xl: 1.25rem;
+}

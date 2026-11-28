@@ -1,0 +1,5 @@
+spring:
+  main:
+    # Override to enable web server for local development
+    web-application-type: reactive
+    banner-mode: console

@@ -1,0 +1,223 @@
+/* index.css - The explorer's stylesheet. Colours and font sizes come only from the
+ * design tokens in theme/tokens.css. Tailwind's own palette and type scale are
+ * replaced by the tokens: the default colour and size classes do not exist here, and the classes
+ * are `bg-surface`, `text-muted`, `border-border`, `text-sm` (the token size) and so on.
+ * theme/styleRules.test.ts and theme/contrast.test.ts enforce the rules. */
+@import "tailwindcss";
+@import "./theme/tokens.css";
+
+@theme {
+  --color-*: initial;
+
+  /* Surfaces */
+  --color-bg: var(--kb-bg);
+  --color-surface: var(--kb-surface);
+  --color-raised: var(--kb-surface-raised);
+  --color-overlay: var(--kb-surface-overlay);
+  --color-odd-row: var(--kb-odd-row);
+  --color-scrim: var(--kb-scrim);
+
+  /* Text */
+  --color-text: var(--kb-text);
+  --color-muted: var(--kb-text-muted);
+  --color-strong: var(--kb-text-strong);
+  --color-on-accent: var(--kb-text-on-accent);
+
+  /* Brand accent */
+  --color-accent: var(--kb-accent);
+  --color-accent-hover: var(--kb-accent-hover);
+  --color-accent-active: var(--kb-accent-active);
+  --color-accent-bg: var(--kb-accent-bg);
+  --color-accent-bg-strong: var(--kb-accent-bg-strong);
+
+  /* Tones */
+  --color-success: var(--kb-success);
+  --color-success-bg: var(--kb-success-bg);
+  --color-warning: var(--kb-warning);
+  --color-warning-bg: var(--kb-warning-bg);
+  --color-danger: var(--kb-danger);
+  --color-danger-bg: var(--kb-danger-bg);
+  --color-info: var(--kb-info);
+  --color-info-bg: var(--kb-info-bg);
+  --color-neutral: var(--kb-neutral);
+  --color-neutral-bg: var(--kb-neutral-bg);
+  --color-violet: var(--kb-violet);
+  --color-violet-bg: var(--kb-violet-bg);
+
+  /* Borders and interaction */
+  --color-border: var(--kb-border);
+  --color-border-light: var(--kb-border-light);
+  --color-border-strong: var(--kb-border-strong);
+  --color-border-hover: var(--kb-border-hover);
+  --color-input: var(--kb-input-bg);
+  --color-input-border: var(--kb-input-border);
+  --color-hover: var(--kb-hover);
+  --color-selection: var(--kb-selection);
+  --color-focus: var(--kb-focus-ring);
+
+  /* Type: the six token sizes only */
+  --text-*: initial;
+  --text-2xs: var(--kb-font-size-2xs);
+  --text-xs: var(--kb-font-size-xs);
+  --text-sm: var(--kb-font-size-sm);
+  --text-md: var(--kb-font-size-md);
+  --text-lg: var(--kb-font-size-lg);
+  --text-xl: var(--kb-font-size-xl);
+
+  /* Shape and fonts */
+  --radius-sm: var(--kb-radius-sm);
+  --radius-md: var(--kb-radius-md);
+  --radius-lg: var(--kb-radius-lg);
+  --font-sans: var(--kb-font-family);
+  --font-mono: var(--kb-font-mono);
+  --shadow-md: var(--kb-shadow-md);
+  --shadow-lg: var(--kb-shadow-lg);
+}
+
+/* Dark only. */
+:root {
+  color-scheme: dark;
+  font-family: var(--kb-font-family);
+  line-height: 1.5;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 1024px;
+  min-height: 100vh;
+  background: var(--kb-bg);
+  color: var(--kb-text);
+}
+
+#root {
+  width: 100%;
+  height: 100vh;
+}
+
+:focus-visible {
+  outline: 2px solid var(--kb-focus-ring);
+  outline-offset: 1px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--kb-surface);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--kb-border-strong);
+  border-radius: var(--kb-radius-sm);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--kb-border-hover);
+}
+
+/* Markdown body: readable prose on the dark slate, accent links, token code colours. */
+.markdown-content {
+  color: var(--kb-text);
+  font-size: var(--kb-font-size-md);
+  line-height: 1.7;
+}
+.markdown-content h1 {
+  margin: 0 0 var(--kb-space-4);
+  padding-bottom: var(--kb-space-2);
+  font-size: var(--kb-font-size-xl);
+  font-weight: 600;
+  color: var(--kb-text-strong);
+  border-bottom: 1px solid var(--kb-border);
+}
+.markdown-content h2 {
+  margin: var(--kb-space-6) 0 var(--kb-space-3);
+  font-size: var(--kb-font-size-lg);
+  font-weight: 600;
+  color: var(--kb-text-strong);
+}
+.markdown-content h3,
+.markdown-content h4 {
+  margin: var(--kb-space-5) 0 var(--kb-space-2);
+  font-size: var(--kb-font-size-md);
+  font-weight: 600;
+  color: var(--kb-text-strong);
+}
+.markdown-content p {
+  margin: var(--kb-space-3) 0;
+}
+.markdown-content ul,
+.markdown-content ol {
+  margin: var(--kb-space-3) 0 var(--kb-space-3) var(--kb-space-5);
+}
+.markdown-content ul {
+  list-style: disc;
+}
+.markdown-content ol {
+  list-style: decimal;
+}
+.markdown-content li {
+  margin: var(--kb-space-1) 0;
+}
+.markdown-content a {
+  color: var(--kb-accent);
+  text-decoration: none;
+}
+.markdown-content a:hover {
+  color: var(--kb-accent-hover);
+  text-decoration: underline;
+}
+.markdown-content code {
+  padding: 0.1em 0.35em;
+  border-radius: var(--kb-radius-sm);
+  background: var(--kb-surface-raised);
+  color: var(--kb-syntax-string);
+  font-family: var(--kb-font-mono);
+  font-size: var(--kb-font-size-sm);
+}
+.markdown-content pre {
+  margin: var(--kb-space-4) 0;
+  border: 1px solid var(--kb-border);
+  border-radius: var(--kb-radius-md);
+  background: var(--kb-surface);
+  overflow-x: auto;
+}
+.markdown-content pre code {
+  padding: 0;
+  background: transparent;
+  color: var(--kb-text);
+}
+.markdown-content blockquote {
+  margin: var(--kb-space-4) 0;
+  padding: var(--kb-space-1) var(--kb-space-4);
+  border-left: 3px solid var(--kb-accent);
+  background: var(--kb-surface);
+  color: var(--kb-text-muted);
+}
+.markdown-content table {
+  width: 100%;
+  margin: var(--kb-space-4) 0;
+  border-collapse: collapse;
+  font-size: var(--kb-font-size-sm);
+}
+.markdown-content th,
+.markdown-content td {
+  padding: var(--kb-space-2) var(--kb-space-3);
+  border: 1px solid var(--kb-border);
+  text-align: left;
+}
+.markdown-content th {
+  background: var(--kb-surface-raised);
+  color: var(--kb-text-strong);
+  font-weight: 600;
+}
+.markdown-content tbody tr:nth-child(odd) {
+  background: var(--kb-odd-row);
+}
+.markdown-content hr {
+  margin: var(--kb-space-5) 0;
+  border: 0;
+  border-top: 1px solid var(--kb-border);
+}

@@ -1,0 +1,41 @@
+# kb-server (MCP + REST knowledge server) and kb-explorer (web UI).
+#
+#   docker compose up -d --build
+#
+# Configure the knowledge repository in .env (see .env.example): by default the bundled sample.
+# More repositories: add KNOWLEDGE_REPOSITORIES_1_NAME / _1_PATH and a matching volume.
+services:
+  kb-server:
+    build: ./kb-server
+    image: kb-server:latest
+    container_name: kb-server
+    environment:
+      # HTTP transport and the REST API
+      SPRING_PROFILES_ACTIVE: dev
+      KNOWLEDGE_REPOSITORIES_0_NAME: ${KB_REPO_NAME:-sample}
+      KNOWLEDGE_REPOSITORIES_0_PATH: /knowledge/${KB_REPO_NAME:-sample}
+      KNOWLEDGE_INDEX_CACHE_DIR: /kb-index
+      KNOWLEDGE_INDEX_EMBEDDINGS_ENABLED: ${EMBEDDINGS_ENABLED:-true}
+      # Ollama on the Docker host (Docker Desktop); without it search runs BM25-only
+      SPRING_AI_OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OTLP_EXPORT_ENABLED: ${OTLP_EXPORT_ENABLED:-false}
+      OTLP_ENDPOINT: ${OTLP_ENDPOINT:-http://host.docker.internal:4318}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ${KB_REPO_PATH:-./examples/sample-knowledge}:/knowledge/${KB_REPO_NAME:-sample}:ro
+      - kb-index:/kb-index
+    ports:
+      - "${SERVER_PORT:-8091}:8091"
+
+  kb-explorer:
+    build: ./kb-explorer
+    image: kb-explorer:latest
+    container_name: kb-explorer
+    depends_on:
+      - kb-server
+    ports:
+      - "${UI_PORT:-8097}:80"
+
+volumes:
+  kb-index:

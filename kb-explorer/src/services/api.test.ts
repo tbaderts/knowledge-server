@@ -1,0 +1,48 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { kbApi } from './api.ts';
+
+function captureFetch(body: unknown = []): string[] {
+  const urls: string[] = [];
+  globalThis.fetch = (async (url: string | URL) => {
+    urls.push(String(url));
+    return new Response(JSON.stringify(body), { status: 200 });
+  }) as typeof fetch;
+  return urls;
+}
+
+test('search functions send filterType and filterTag', async () => {
+  const urls = captureFetch();
+  await kbApi.searchKeyword('orders', 20, { type: 'Capability', tag: 'intake' });
+  await kbApi.searchSemantic('orders', 20, { type: 'Requirement' });
+  await kbApi.searchHybrid('orders', 20, { tag: 'fix' });
+  await kbApi.searchHybrid('orders', 20);
+  assert.match(urls[0], /\/search\/keyword\?query=orders&topK=20&filterType=Capability&filterTag=intake$/);
+  assert.match(urls[1], /\/search\/semantic\?query=orders&topK=20&filterType=Requirement$/);
+  assert.match(urls[2], /\/search\/hybrid\?query=orders&topK=20&filterTag=fix$/);
+  assert.match(urls[3], /\/search\/hybrid\?query=orders&topK=20$/);
+});
+
+test('getLinks asks the links endpoint for the document', async () => {
+  const urls = captureFetch({ outgoing: [{ target: 'a.md', exists: true }], backlinks: ['b.md'] });
+  const links = await kbApi.getLinks('sample/capabilities/order capture.md');
+  assert.match(urls[0], /\/documents\/links\?path=sample%2Fcapabilities%2Forder\+capture\.md$/);
+  assert.deepEqual(links.backlinks, ['b.md']);
+});
+
+test('search functions send the repository filter; listRepositories asks /repositories', async () => {
+  const urls = captureFetch([{ name: 'sample', available: true, documentCount: 3 }]);
+  await kbApi.searchHybrid('orders', 20, { repository: 'handbook' });
+  await kbApi.listDocuments('handbook');
+  const repos = await kbApi.listRepositories();
+  assert.match(urls[0], /\/search\/hybrid\?query=orders&topK=20&repository=handbook$/);
+  assert.match(urls[1], /\/documents\?repository=handbook$/);
+  assert.match(urls[2], /\/repositories$/);
+  assert.deepEqual(repos, [{ name: 'sample', available: true, documentCount: 3 }]);
+});
+
+test('the API base is relative by default, so a proxy serves it', async () => {
+  const urls = captureFetch();
+  await kbApi.listDocuments();
+  assert.equal(urls[0], '/api/kb/documents');
+});

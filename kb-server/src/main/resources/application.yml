@@ -1,0 +1,89 @@
+spring:
+  application:
+    name: kb-server
+  config:
+    import: optional:file:.env[.properties]
+  main:
+    # Keep reactive/web server disabled when acting purely as MCP over stdio.
+    web-application-type: none
+    banner-mode: off
+  # Ollama provides local embeddings for the semantic half of hybrid search.
+  # Pull the model first: `ollama pull mxbai-embed-large`
+  ai:
+    mcp:
+      server:
+        protocol: STREAMABLE
+    ollama:
+      base-url: http://localhost:11434
+      embedding:
+        options:
+          model: mxbai-embed-large   # 1024-dim, strong retrieval quality
+          # Alternatives (adjust knowledge.index.embeddings prefixes to match!):
+          # - nomic-embed-text:      query-prefix "search_query: ", document-prefix "search_document: "
+          # - bge-m3:                no prefixes
+          # - snowflake-arctic-embed2: query-prefix "query: ", no document prefix
+
+server:
+  port: 8091
+
+mcp:
+  transport: stdio
+
+# Knowledge repositories: each has a name (the prefix of every document path it serves, e.g.
+# "sample/index.md") and a directory (absolute, or relative to the working directory). A directory
+# that does not exist is logged and reported as unavailable; the other repositories are still served.
+# Environment form: KNOWLEDGE_REPOSITORIES_0_NAME / KNOWLEDGE_REPOSITORIES_0_PATH, then _1_, …
+
+# knowledge.index: embedded Lucene index (BM25 + vector hybrid search with RRF fusion)
+knowledge:
+  repositories:
+    - name: sample
+      path: ../examples/sample-knowledge
+  index:
+    cache-dir: .kb-index          # persistent embedding cache (content-hash keyed)
+    min-section-chars: 200        # merge smaller sections with a neighbor
+    max-section-chars: 6000       # split larger sections at paragraph boundaries
+    embeddings:
+      enabled: true               # false = BM25-only (no Ollama needed)
+      # mxbai-embed-large was trained with this query instruction; documents take none.
+      query-prefix: "Represent this sentence for searching relevant passages: "
+      document-prefix: ""
+      batch-size: 16
+
+# Traces, metrics and logs go to the OTLP endpoint (e.g. a Grafana Alloy or OpenTelemetry
+# Collector agent) only when OTLP_EXPORT_ENABLED=true; without it nothing is exported.
+management:
+  opentelemetry:
+    resource-attributes:
+      "[service.name]": kb-server
+      "[service.namespace]": knowledge-server
+      "[deployment.environment]": ${DEPLOYMENT_ENVIRONMENT:local}
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_ENDPOINT:http://localhost:4318}/v1/traces
+    logging:
+      export:
+        otlp:
+          endpoint: ${OTLP_ENDPOINT:http://localhost:4318}/v1/logs
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  logging:
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+        url: ${OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
+        step: 15s
+
+logging:
+  level:
+    org.springframework.ai.mcp: DEBUG
+    io.kbserver.index: INFO

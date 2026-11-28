@@ -1,0 +1,78 @@
+plugins {
+	id 'java'
+	id 'org.springframework.boot' version '4.1.0'
+	id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'io.kbserver'
+version = '0.0.1-SNAPSHOT'
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(25)
+	}
+}
+
+// Retain parameter names for reflective tool invocation mapping
+tasks.withType(JavaCompile).configureEach {
+	options.compilerArgs += ["-parameters"]
+}
+
+repositories {
+	mavenCentral()
+	maven { url 'https://repo.spring.io/milestone' }
+}
+
+ext {
+	set('springAiVersion', "2.0.0")
+	set('luceneVersion', "10.5.1")
+}
+
+dependencies {
+
+	implementation 'org.springframework.boot:spring-boot-starter-webflux'
+	implementation 'org.springdoc:springdoc-openapi-starter-webflux-ui:3.1.0'
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	// YAML front matter of the OKF knowledge base (already on the classpath via Spring Boot)
+	implementation 'org.yaml:snakeyaml'
+	implementation 'org.springframework.ai:spring-ai-starter-mcp-server-webflux'
+
+	// Embedded Lucene knowledge index: BM25 keyword search + HNSW vector search
+	implementation "org.apache.lucene:lucene-core:${luceneVersion}"
+	implementation "org.apache.lucene:lucene-analysis-common:${luceneVersion}"
+
+	// Local embeddings via Ollama (indexing + query embedding only)
+	implementation 'org.springframework.ai:spring-ai-starter-model-ollama'
+
+	// Traces, metrics and logs over OTLP (optional, off by default).
+	implementation 'org.springframework.boot:spring-boot-starter-opentelemetry'
+	implementation 'io.opentelemetry.instrumentation:opentelemetry-logback-appender-1.0:2.28.1-alpha'
+
+	compileOnly 'org.projectlombok:lombok'
+	annotationProcessor 'org.projectlombok:lombok'
+	testCompileOnly 'org.projectlombok:lombok'
+	testAnnotationProcessor 'org.projectlombok:lombok'
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+dependencyManagement {
+	imports {
+		mavenBom "org.springframework.ai:spring-ai-bom:${springAiVersion}"
+	}
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	// RetrievalEvalTest reads the sample knowledge base: a changed bundle must re-run the tests
+	inputs.dir('../examples/sample-knowledge').withPropertyName('sampleKnowledge').withPathSensitivity(PathSensitivity.RELATIVE)
+	// Run the retrieval eval against another knowledge repository and golden-query set:
+	//   ./gradlew test --tests '*RetrievalEvalTest' -Pkb.eval.repository=<name>=<dir> -Pkb.eval.golden=<file>
+	['kb.eval.repository', 'kb.eval.golden'].each { key ->
+		if (project.hasProperty(key)) {
+			systemProperty key, project.property(key)
+			inputs.property(key, project.property(key))
+			outputs.upToDateWhen { false }
+		}
+	}
+}

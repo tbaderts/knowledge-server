@@ -1,0 +1,16 @@
+# Build output and local state
+build/
+bin/
+logs/
+.gradle/
+.kb-index/
+node_modules/
+dist/
+
+# Local configuration (may hold secrets)
+.env
+
+# IDE
+.idea/
+.vscode/
+*.iml

@@ -36,7 +36,10 @@ public record RepositoryProperties(List<Repo> repositories) {
     public record Repo(String name, String path) {}
 
     public RepositoryProperties {
-        repositories = repositories == null ? List.of() : List.copyOf(repositories);
+        // An entry with neither name nor path is an unset optional slot (e.g. KB_REPO2_* in compose): skip it
+        repositories = repositories == null ? List.of() : repositories.stream()
+                .filter(r -> !(isBlank(r.name()) && isBlank(r.path())))
+                .toList();
         Set<String> seen = new HashSet<>();
         for (Repo repo : repositories) {
             if (repo.name() == null || !NAME.matcher(repo.name()).matches()) {
@@ -50,6 +53,10 @@ public record RepositoryProperties(List<Repo> repositories) {
                 throw new IllegalArgumentException("Duplicate knowledge repository name '" + repo.name() + "'");
             }
         }
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.isBlank();
     }
 
     /**

@@ -273,22 +273,54 @@ public class KnowledgeBaseTools {
     // ------------------------------------------------------------------
 
     @Tool(name = "getKnowledgeBaseOverview", resultConverter = PlainTextResultConverter.class, description = """
-            Get an index of all knowledge repositories: for each repository (unavailable ones are marked), \
-            every concept with its metadata (type, status, trust tier, staleness, version), a one-line \
-            description and its top-level sections with anchors. Navigation files (index.md, log.md) are left out. \
-            Call this once at the start of a session for orientation, then use searchKnowledgeBase \
-            for questions and readKnowledgeBase to read documents or sections.""")
-    public String getKnowledgeBaseOverview() {
-        log.info("[MCP] getKnowledgeBaseOverview");
-        List<DocMeta> docs = documentRepository.listAll().stream().filter(DocMeta::concept).toList();
-        IndexStats stats = index.getStats();
+            Get an index of the knowledge repositories (unavailable ones are marked). By default it is compact: \
+            for each repository its categories (top-level folders, with document counts) and one line per \
+            concept with its title, path, type, status and trust tier. Navigation files (index.md, log.md) \
+            are left out. Optional filters: repository (one repository by name) and category (one top-level \
+            folder, e.g. 'architecture'). detailed=true adds each concept's tags, staleness, version, \
+            a one-line description and its top-level sections with anchors; on a large knowledge base, \
+            combine it with a repository or category filter. Call this once at the start of a session \
+            for orientation, then use searchKnowledgeBase for questions and readKnowledgeBase to read \
+            documents or sections.""")
+    public String getKnowledgeBaseOverview(
+            @ToolParam(required = false, description = "Limit the overview to one knowledge repository by name")
+            String repository,
+            @ToolParam(required = false, description = "Limit the overview to one category (top-level folder of a repository)")
+            String category,
+            @ToolParam(required = false, description = "true adds descriptions, tags and section anchors per concept (default false)")
+            Boolean detailed) {
+        log.info("[MCP] getKnowledgeBaseOverview repository={} category={} detailed={}", repository, category, detailed);
+        String repo = StringUtils.hasText(repository) ? repository.trim() : null;
+        String cat = StringUtils.hasText(category) ? category.trim() : null;
+        boolean full = Boolean.TRUE.equals(detailed);
+        List<KnowledgeRepository> repositories = documentRepository.getRepositories();
 
         StringBuilder md = new StringBuilder();
         md.append("# Knowledge Base Overview\n\n");
+        if (repo != null && !documentRepository.hasRepository(repo)) {
+            md.append("Unknown repository '").append(repo).append("'. Known: ")
+              .append(String.join(", ", repositories.stream().map(KnowledgeRepository::name).toList()))
+              .append("\n");
+            return md.toString();
+        }
+
+        List<DocMeta> concepts = documentRepository.listAll().stream()
+                .filter(DocMeta::concept)
+                .filter(d -> repo == null || repo.equals(d.repository()))
+                .toList();
+        List<DocMeta> docs = cat == null ? concepts
+                : concepts.stream().filter(d -> cat.equalsIgnoreCase(d.category())).toList();
+        if (cat != null && docs.isEmpty()) {
+            md.append("No documents in category '").append(cat).append("'. Categories: ")
+              .append(String.join(", ", categoryCounts(concepts).keySet())).append("\n");
+            return md.toString();
+        }
+        IndexStats stats = index.getStats();
         md.append("- Repositories: ").append(String.join(", ", documentRepository.getRepositories().stream()
                 .map(r -> r.available() ? r.name() : r.name() + " (unavailable)").toList())).append("\n");
-        md.append("- Documents: ").append(docs.size())
-          .append(" (").append(stats.totalBytes() / 1024).append(" KB, ")
+        md.append("- Documents: ").append(docs.size());
+        if (repo != null || cat != null) md.append(" matching the filter; whole index:");
+        md.append(" (").append(stats.totalBytes() / 1024).append(" KB, ")
           .append(stats.chunkCount()).append(" indexed sections)\n");
         md.append("- Search: ").append(stats.vectorSearchEnabled()
                 ? "hybrid — BM25 + semantic embeddings (" + stats.embeddingModel() + ")"
@@ -296,22 +328,62 @@ public class KnowledgeBaseTools {
         if (stats.lastIndexedIso() != null) {
             md.append("- Indexed at: ").append(stats.lastIndexedIso()).append("\n");
         }
+        if (repo != null || cat != null) {
+            md.append("- Filter: ");
+            List<String> filters = new ArrayList<>();
+            if (repo != null) filters.add("repository " + repo);
+            if (cat != null) filters.add("category " + cat.toLowerCase(Locale.ROOT));
+            md.append(String.join(", ", filters)).append("\n");
+        }
         md.append("\n");
 
-        for (KnowledgeRepository repo : documentRepository.getRepositories()) {
-            if (!repo.available()) {
-                md.append("## Repository ").append(repo.name()).append(" — unavailable (path not found)\n\n");
+        for (KnowledgeRepository r : repositories) {
+            if (repo != null && !repo.equals(r.name())) {
                 continue;
             }
-            List<DocMeta> repoDocs = docs.stream().filter(d -> repo.name().equals(d.repository())).toList();
-            md.append("## Repository ").append(repo.name()).append(" (").append(repoDocs.size()).append(" documents)\n\n");
-            appendGroups(md, repoDocs);
+            if (!r.available()) {
+                md.append("## Repository ").append(r.name()).append(" — unavailable (path not found)\n\n");
+                continue;
+            }
+            List<DocMeta> repoDocs = docs.stream().filter(d -> r.name().equals(d.repository())).toList();
+            if (cat != null && repoDocs.isEmpty()) {
+                continue;
+            }
+            md.append("## Repository ").append(r.name()).append(" (").append(repoDocs.size()).append(" documents)\n\n");
+            if (cat == null) {
+                Map<String, Integer> counts = categoryCounts(repoDocs);
+                if (!counts.isEmpty()) {
+                    md.append("Categories: ").append(String.join(", ", counts.entrySet().stream()
+                            .map(e -> e.getKey() + " (" + e.getValue() + ")").toList())).append("\n\n");
+                }
+            }
+            appendGroups(md, repoDocs, full);
+        }
+        if (!full) {
+            md.append("_Compact view. For descriptions, tags and section anchors call again with detailed=true "
+                    + "and a repository or category filter, or use searchKnowledgeBase._\n");
         }
         return md.toString();
     }
 
-    /** The documents of one repository, grouped by their folder. */
-    private void appendGroups(StringBuilder md, List<DocMeta> docs) {
+    /** The compact overview of every repository. */
+    public String getKnowledgeBaseOverview() {
+        return getKnowledgeBaseOverview(null, null, null);
+    }
+
+    /** Categories (top-level folders) with their document counts, sorted by name; documents without one are left out. */
+    private static Map<String, Integer> categoryCounts(List<DocMeta> docs) {
+        Map<String, Integer> counts = new java.util.TreeMap<>();
+        for (DocMeta doc : docs) {
+            if (doc.category() != null) {
+                counts.merge(doc.category().toLowerCase(Locale.ROOT), 1, Integer::sum);
+            }
+        }
+        return counts;
+    }
+
+    /** The documents of one repository, grouped by their folder: one line each, or in full. */
+    private void appendGroups(StringBuilder md, List<DocMeta> docs, boolean full) {
         Map<String, List<DocMeta>> groups = new LinkedHashMap<>();
         for (DocMeta doc : docs) {
             String dir = groupOf(doc.path());
@@ -320,6 +392,13 @@ public class KnowledgeBaseTools {
 
         for (Map.Entry<String, List<DocMeta>> group : groups.entrySet()) {
             md.append("### ").append(group.getKey()).append("\n\n");
+            if (!full) {
+                for (DocMeta doc : group.getValue()) {
+                    md.append(compactLine(doc)).append("\n");
+                }
+                md.append("\n");
+                continue;
+            }
             for (DocMeta doc : group.getValue()) {
                 OkfMetadata okf = doc.okf();
                 md.append("#### ");
@@ -364,6 +443,19 @@ public class KnowledgeBaseTools {
     }
 
     // ----- helpers -----
+
+    /** "- Title — `repo/path.md` · Type · status · trust · STALE": one concept on one line. */
+    private static String compactLine(DocMeta doc) {
+        OkfMetadata okf = doc.okf();
+        StringBuilder line = new StringBuilder("- ");
+        if (okf != null && okf.title() != null) line.append(okf.title()).append(" — ");
+        line.append("`").append(doc.path()).append("`");
+        String facets = okf == null ? facets(null, doc.status(), null)
+                : facets(okf.type(), doc.status(), okf.trustTier());
+        if (!facets.isEmpty()) line.append(" · ").append(facets);
+        if (okf != null && okf.stale()) line.append(" · STALE");
+        return line.toString();
+    }
 
     /** "score 0.0325 · keyword #1 · semantic #3" — the fused score and the ranks it came from. */
     private static String scoreAndRanks(SearchHit hit) {

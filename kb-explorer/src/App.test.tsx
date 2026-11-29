@@ -316,6 +316,27 @@ describe('existing behaviour still works', () => {
     expect(within(tree()).getByText('Order Lifecycle')).toBeTruthy();
   });
 
+  it('tree rows mark status and trust with compact labelled glyphs, not text pills', async () => {
+    api.listDocuments.mockResolvedValue([
+      DOCS[0], // stable, human-reviewed
+      { ...DOCS[1], status: 'draft', okf: { ...DOCS[1].okf!, status: 'draft', trustTier: 'unverified' } },
+    ]);
+    renderApp();
+    const lifecycle = (await within(tree()).findByText('Order Lifecycle')).closest('button')!;
+    const execution = within(tree()).getByText('Execution').closest('button')!;
+
+    // the glyphs carry the meaning for assistive tech and as a tooltip
+    expect(within(lifecycle).getByRole('img', { name: 'Status: stable' }).getAttribute('title')).toBe('Status: stable');
+    expect(within(lifecycle).getByRole('img', { name: 'Trust: human-reviewed' })).toBeTruthy();
+    expect(within(execution).getByRole('img', { name: 'Status: draft' })).toBeTruthy();
+    // unverified is the default and gets no mark
+    expect(within(execution).queryByRole('img', { name: /Trust/ })).toBeNull();
+    // no words beside the title
+    expect(within(lifecycle).queryByText('stable')).toBeNull();
+    expect(within(execution).queryByText('draft')).toBeNull();
+    expect(within(lifecycle).queryByText('Human-reviewed')).toBeNull();
+  });
+
   it('a status filter narrows the tree', async () => {
     api.listDocuments.mockResolvedValue([DOCS[0], { ...DOCS[1], status: 'draft', okf: { ...DOCS[1].okf!, status: 'draft' } }]);
     renderApp();

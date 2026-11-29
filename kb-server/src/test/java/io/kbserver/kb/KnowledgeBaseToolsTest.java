@@ -183,7 +183,7 @@ class KnowledgeBaseToolsTest {
 
     @Test
     void overviewListsConceptsOnly() {
-        String result = tools.getKnowledgeBaseOverview();
+        String result = tools.getKnowledgeBaseOverview(null, null, true);
         assertFalse(result.contains("index.md"), "reserved files are not concepts:\n" + result);
         assertTrue(result.contains("Capability · draft · unverified"), result);
         assertTrue(result.contains("Accepting widgets from suppliers at the receiving dock."), "description as summary:\n" + result);
@@ -294,13 +294,49 @@ class KnowledgeBaseToolsTest {
 
     @Test
     void overviewListsDocsWithMetadataAndSections() {
-        String result = tools.getKnowledgeBaseOverview();
+        String result = tools.getKnowledgeBaseOverview(null, null, true);
         assertTrue(result.contains("# Knowledge Base Overview"));
         assertTrue(result.contains(docPath));
         assertTrue(result.contains("v2.0"));
         assertTrue(result.contains("Complete"));
         assertTrue(result.contains("`#order-states`"));
         assertTrue(result.contains("BM25 keyword"), "should state search mode when embeddings are off");
+    }
+
+    @Test
+    void overviewIsCompactByDefault() {
+        String result = tools.getKnowledgeBaseOverview();
+        // one line per concept: title, path and facets
+        assertTrue(result.contains("- Widget Intake — `" + base + "/x-capture.md` · Capability · draft · unverified"), result);
+        assertTrue(result.contains("- `" + docPath + "`"), "legacy documents keep a path-only line:\n" + result);
+        // no descriptions, tags or section anchors
+        assertFalse(result.contains("Accepting widgets from suppliers"), result);
+        assertFalse(result.contains("Tags: widgets"), result);
+        assertFalse(result.contains("`#order-states`"), result);
+        // the categories to filter on, and how to get more
+        assertTrue(result.contains("Categories: concepts (1), domain (1)"), result);
+        assertTrue(result.contains("detailed=true"), result);
+    }
+
+    @Test
+    void overviewFiltersByCategory() {
+        String result = tools.getKnowledgeBaseOverview(null, "Domain", null);
+        assertTrue(result.contains("`" + base + "/domain/relocated.md`"), result);
+        assertFalse(result.contains("x-capture.md"), result);
+        assertTrue(result.contains("category domain"), result);
+    }
+
+    @Test
+    void overviewWithUnknownCategoryListsTheKnownOnes() {
+        String result = tools.getKnowledgeBaseOverview(null, "nowhere", null);
+        assertTrue(result.contains("No documents in category 'nowhere'. Categories: concepts, domain"), result);
+    }
+
+    @Test
+    void detailedOverviewCanBeFiltered() {
+        String result = tools.getKnowledgeBaseOverview(null, "domain", true);
+        assertTrue(result.contains("#### Relocated Spec — `" + base + "/domain/relocated.md`"), result);
+        assertFalse(result.contains("x-capture.md"), result);
     }
 
     @Test
@@ -399,6 +435,21 @@ class KnowledgeBaseToolsTest {
             assertTrue(result.contains("## Repository beta (1 documents)"), result);
             assertTrue(result.indexOf("`alpha/gadgets.md`") > result.indexOf("## Repository alpha"), result);
             assertTrue(result.indexOf("`beta/gizmos.md`") > result.indexOf("## Repository beta"), result);
+        }
+
+        @Test
+        void overviewFiltersByRepository() {
+            String result = multi.getKnowledgeBaseOverview("beta", null, null);
+            assertTrue(result.contains("## Repository beta (1 documents)"), result);
+            assertTrue(result.contains("`beta/gizmos.md`"), result);
+            assertFalse(result.contains("Repository alpha"), result);
+            assertFalse(result.contains("Repository ghost"), result);
+        }
+
+        @Test
+        void overviewWithUnknownRepositoryListsTheKnownOnes() {
+            String result = multi.getKnowledgeBaseOverview("gamma", null, null);
+            assertTrue(result.contains("Unknown repository 'gamma'. Known: alpha, beta, team-knowledge-base, ghost"), result);
         }
 
         @Test

@@ -341,5 +341,20 @@ class DocumentRepositoryTest {
             assertThatThrownBy(() -> RepositoryProperties.of("same=/tmp/a", "same=/tmp/b"))
                     .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("same");
         }
+
+        @Test
+        void unsetSlotsAreIgnored() {
+            // An optional compose slot left unset binds as an entry with a blank name and path.
+            RepositoryProperties props = new RepositoryProperties(List.of(
+                    new RepositoryProperties.Repo("first", "/tmp/a"),
+                    new RepositoryProperties.Repo("", ""),
+                    new RepositoryProperties.Repo(null, null)));
+            assertThat(props.repositories()).extracting(RepositoryProperties.Repo::name).containsExactly("first");
+            // half-configured is still an error
+            assertThatThrownBy(() -> new RepositoryProperties(List.of(new RepositoryProperties.Repo("second", ""))))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("second");
+            assertThatThrownBy(() -> new RepositoryProperties(List.of(new RepositoryProperties.Repo("", "/tmp/b"))))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 }

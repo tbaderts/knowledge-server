@@ -104,7 +104,7 @@ sequenceDiagram
 
     Note over A,S: Once per session
     A->>S: getKnowledgeBaseOverview()
-    S-->>A: Repositories, then every doc: metadata, 1-line summaries, section anchors
+    S-->>A: Repositories and categories, then one line per doc: title, path, type, status
 
     Note over A,S: Per question
     A->>S: searchKnowledgeBase("how are refunds approved")
@@ -133,7 +133,7 @@ a chunk with no address is a dead end; a cited section is a navigable node.
 
 | Tool | When the agent calls it | Returns |
 |---|---|---|
-| `getKnowledgeBaseOverview()` | Once, at the start of a session, for orientation. | The repositories (unavailable ones marked), then every document grouped by repository and folder, with type/status/trust, a one-line summary, its H2 section anchors, and index stats. |
+| `getKnowledgeBaseOverview(repository?, category?, detailed?)` | Once, at the start of a session, for orientation; again with a filter and `detailed=true` to look closer at one area. | Index stats and the repositories (unavailable ones marked). By default it is compact: each repository's categories with counts, then one line per document, grouped by folder, with title, path, type/status/trust and a STALE marker. `detailed=true` adds tags, version, a one-line summary and the H2 section anchors. Filters: `repository` and `category` (top-level folder). An unknown repository or category gives a short answer that lists the known ones. The compact default keeps a knowledge base of a few hundred documents within MCP clients' tool-output limits. |
 | `searchKnowledgeBase(query, topK?, category?, status?, type?, tag?, repository?)` | For any "where do the docs say…" question. | Markdown list of the top section hits, each labelled `[repository]` with its `path#anchor` citation, breadcrumb, line range, facets and a ~400-char excerpt. Hybrid by default; states its mode and how many further matches exist. An unknown repository gives an empty result that lists the known ones. |
 | `readKnowledgeBase(path, anchor?, offset?, limit?)` | To read a cited section (or a whole doc) in full before relying on it. | The exact section text with its line range, **or** the whole document with its metadata, repository, links and section outline; `offset`/`limit` paginate long docs by character. |
 

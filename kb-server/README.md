@@ -26,7 +26,7 @@ How it works in depth: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 | Tool | Purpose |
 |---|---|
-| `getKnowledgeBaseOverview` | Orientation: every repository and concept with type, status, trust tier, staleness, description and section anchors. Call once per session. |
+| `getKnowledgeBaseOverview(repository?, category?, detailed?)` | Orientation, once per session. Compact by default: each repository's categories, then one line per concept with title, path, type, status and trust tier. `detailed=true` adds tags, staleness, description and section anchors; on a large knowledge base, combine it with a filter. |
 | `searchKnowledgeBase(query, topK?, category?, status?, type?, tag?, repository?)` | One search entry point. Hybrid by default; each hit shows its repository, type, status and trust. |
 | `readKnowledgeBase(path, anchor?, offset?, limit?)` | Read one cited section, or a whole document with metadata, outline, outgoing links and "cited by". |
 

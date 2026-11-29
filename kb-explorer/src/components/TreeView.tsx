@@ -4,7 +4,8 @@ import { ChevronDown, ChevronRight, Database, FileText, Folder, Layers } from 'l
 import { kbApi } from '../services/api';
 import type { DocMeta } from '../types';
 import { entryLabel, NO_FILTER, repositoryForest, showTrustInTree, typeGroups, type Filter, type FolderNode } from '../okf/sidebar';
-import { StatusPill, TrustPill } from './Badges';
+import { StatusDot, TrustMark } from './Badges';
+import { statusBadge } from '../okf/status';
 
 interface TreeViewProps {
   onSelectDoc: (path: string) => void;
@@ -66,9 +67,12 @@ export default function TreeView({ onSelectDoc, selectedDoc }: TreeViewProps) {
       }`}
     >
       <FileText className="h-3.5 w-3.5 shrink-0 text-muted" />
-      <span className="flex-1 text-left truncate">{label}</span>
-      {showTrustInTree(doc) && <TrustPill tier={doc.okf?.trustTier} />}
-      <StatusPill status={doc.status} />
+      <span className={`min-w-0 flex-1 truncate text-left ${statusBadge(doc.status) === 'deprecated' ? 'text-muted line-through' : ''}`}>{label}</span>
+      {/* fixed slots, so titles line up: trust (only when not unverified), then status */}
+      <span className="flex w-8 shrink-0 items-center justify-end gap-0.5">
+        {showTrustInTree(doc) && <TrustMark tier={doc.okf?.trustTier} />}
+        <StatusDot status={doc.status} />
+      </span>
     </button>
   );
 
@@ -93,11 +97,12 @@ export default function TreeView({ onSelectDoc, selectedDoc }: TreeViewProps) {
 
       {/* Filters */}
       <div className="flex flex-wrap gap-1 mb-2">
+        {/* the chips show the tree's markers, so they double as its legend */}
         {STATUS_OPTIONS.map((s) => (
-          <FilterChip key={s} label={s} active={filter.statuses.includes(s)} onClick={() => toggle('statuses', s)} />
+          <FilterChip key={s} label={s} marker={<StatusDot status={s} decorative />} active={filter.statuses.includes(s)} onClick={() => toggle('statuses', s)} />
         ))}
         {TRUST_OPTIONS.map((t) => (
-          <FilterChip key={t} label={t} active={filter.trust.includes(t)} onClick={() => toggle('trust', t)} />
+          <FilterChip key={t} label={t} marker={<TrustMark tier={t} decorative />} active={filter.trust.includes(t)} onClick={() => toggle('trust', t)} />
         ))}
       </div>
 
@@ -121,17 +126,18 @@ export default function TreeView({ onSelectDoc, selectedDoc }: TreeViewProps) {
   );
 }
 
-function FilterChip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+function FilterChip({ label, marker, active, onClick }: { label: string; marker?: React.ReactNode; active: boolean; onClick: () => void }) {
   return (
     <button
       onClick={onClick}
       aria-pressed={active}
-      className={`rounded-sm border px-1.5 py-px text-2xs transition-colors ${
+      className={`inline-flex items-center gap-1 rounded-sm border px-1.5 py-px text-2xs transition-colors ${
         active
           ? 'border-accent bg-accent-bg text-accent'
           : 'border-border-strong text-muted hover:bg-hover hover:text-text'
       }`}
     >
+      {marker}
       {label}
     </button>
   );

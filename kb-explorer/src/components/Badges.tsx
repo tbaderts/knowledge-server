@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Bot, CircleHelp, ShieldCheck } from 'lucide-react';
 import { statusBadge, trustBadge, type TrustBadge } from '../okf/status';
 
 /** The tone tokens a badge can use: colour carries meaning. */
@@ -47,6 +47,51 @@ export function TrustBadgePill({ badge }: { badge: TrustBadge | null }) {
     <ToneBadge tone={TRUST_TONE[badge.tone]} title="Trust tier (OKF verified)">
       {badge.label}
     </ToneBadge>
+  );
+}
+
+/**
+ * Compact markers for dense lists (the navigation tree): a status dot and a trust icon instead of
+ * text pills. Each is labelled (role="img" + aria-label) and has a tooltip, so nothing is lost.
+ * `decorative` hides it from assistive tech where a text label sits next to it (the filter chips).
+ */
+const DOT: Record<Exclude<ReturnType<typeof statusBadge>, 'unknown'>, string> = {
+  stable: 'h-2 w-2 rounded-full bg-success',
+  draft: 'h-2 w-2 rounded-full border-2 border-warning',
+  deprecated: 'h-0.5 w-2.5 rounded-full bg-neutral',
+};
+
+export function StatusDot({ status, decorative = false }: { status?: string | null; decorative?: boolean }) {
+  const badge = statusBadge(status);
+  if (badge === 'unknown') return null;
+  const label = `Status: ${badge}`;
+  return (
+    <span
+      {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label, title: label })}
+      className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center"
+    >
+      <span className={`block ${DOT[badge]}`} />
+    </span>
+  );
+}
+
+const TRUST_ICON: Record<string, { Icon: typeof ShieldCheck; className: string }> = {
+  'human-reviewed': { Icon: ShieldCheck, className: 'text-success' },
+  'machine-confirmed': { Icon: Bot, className: 'text-info' },
+  unverified: { Icon: CircleHelp, className: 'text-warning' },
+};
+
+export function TrustMark({ tier, decorative = false }: { tier?: string | null; decorative?: boolean }) {
+  const mark = tier ? TRUST_ICON[tier] : undefined;
+  if (!mark) return null;
+  const label = `Trust: ${tier}`;
+  return (
+    <span
+      {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label, title: label })}
+      className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center"
+    >
+      <mark.Icon className={`h-3.5 w-3.5 ${mark.className}`} strokeWidth={2.25} />
+    </span>
   );
 }
 

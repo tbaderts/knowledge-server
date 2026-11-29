@@ -31,7 +31,13 @@ By default the stack serves the sample repository. To serve your own, copy `.env
 ```bash
 KB_REPO_NAME=handbook          # the repository's name: the prefix of every document path
 KB_REPO_PATH=../handbook       # its directory on the host, mounted read-only
+
+KB_REPO2_NAME=wiki             # optional: a second repository, served alongside the first
+KB_REPO2_PATH=../wiki
 ```
+
+Leave `KB_REPO2_*` unset for a single repository. For a third, copy the second slot in
+`docker-compose.yml` (its two environment entries and its volume).
 
 Semantic search uses an Ollama on the Docker host (`ollama pull mxbai-embed-large`). Without it,
 or with `EMBEDDINGS_ENABLED=false`, search runs BM25-only. OpenTelemetry export is off unless
@@ -76,7 +82,8 @@ filters, trust tiers, staleness and moved-document lookup. `index.md` and `log.m
 
 To let the client start the server itself over stdio, see [kb-server/README.md](kb-server/README.md).
 
-The tools are `getKnowledgeBaseOverview`, `searchKnowledgeBase` (with an optional `repository`
+The tools are `getKnowledgeBaseOverview` (compact by default, with optional `repository` and
+`category` filters and a `detailed` flag), `searchKnowledgeBase` (with an optional `repository`
 filter) and `readKnowledgeBase`. Every document is also an MCP resource (`kb://<repository>/<path>`),
 and two prompts, `implement-from-spec` and `validate-against-spec`, support spec-driven work. How
 it works: [kb-server/docs/ARCHITECTURE.md](kb-server/docs/ARCHITECTURE.md).

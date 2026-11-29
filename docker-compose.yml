@@ -2,8 +2,9 @@
 #
 #   docker compose up -d --build
 #
-# Configure the knowledge repository in .env (see .env.example): by default the bundled sample.
-# More repositories: add KNOWLEDGE_REPOSITORIES_1_NAME / _1_PATH and a matching volume.
+# Configure the knowledge repositories in .env (see .env.example): by default the bundled sample.
+# A second repository is optional: set KB_REPO2_NAME and KB_REPO2_PATH. More: copy that slot
+# (environment and volume) as KNOWLEDGE_REPOSITORIES_2_* with a KB_REPO3_* pair.
 services:
   kb-server:
     build: ./kb-server
@@ -14,6 +15,9 @@ services:
       SPRING_PROFILES_ACTIVE: dev
       KNOWLEDGE_REPOSITORIES_0_NAME: ${KB_REPO_NAME:-sample}
       KNOWLEDGE_REPOSITORIES_0_PATH: /knowledge/${KB_REPO_NAME:-sample}
+      # Optional second repository; left blank (and ignored) when KB_REPO2_NAME is unset
+      KNOWLEDGE_REPOSITORIES_1_NAME: ${KB_REPO2_NAME:-}
+      KNOWLEDGE_REPOSITORIES_1_PATH: ${KB_REPO2_NAME:+/knowledge/${KB_REPO2_NAME}}
       KNOWLEDGE_INDEX_CACHE_DIR: /kb-index
       KNOWLEDGE_INDEX_EMBEDDINGS_ENABLED: ${EMBEDDINGS_ENABLED:-true}
       # Ollama on the Docker host (Docker Desktop); without it search runs BM25-only
@@ -24,6 +28,8 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - ${KB_REPO_PATH:-./examples/sample-knowledge}:/knowledge/${KB_REPO_NAME:-sample}:ro
+      # Unset, the slot mounts the sample at a path no repository points to
+      - ${KB_REPO2_PATH:-./examples/sample-knowledge}:/knowledge/${KB_REPO2_NAME:-.unused-2}:ro
       - kb-index:/kb-index
     ports:
       - "${SERVER_PORT:-8091}:8091"

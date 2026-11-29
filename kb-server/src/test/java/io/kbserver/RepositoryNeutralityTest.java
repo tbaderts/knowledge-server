@@ -29,6 +29,9 @@ class RepositoryNeutralityTest {
     private static final Set<String> SKIPPED_DIRS = Set.of(
             ".git", "build", "bin", "node_modules", "dist", ".gradle", ".kb-index", "logs");
 
+    /** Local, gitignored configuration: it names whatever repository this machine serves. */
+    private static final Set<String> LOCAL_FILES = Set.of(".env");
+
     private static final Set<String> BINARY_EXTENSIONS = Set.of(
             ".jar", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff", ".woff2");
 
@@ -41,6 +44,7 @@ class RepositoryNeutralityTest {
         try (Stream<Path> files = Files.walk(root)) {
             files.filter(Files::isRegularFile)
                     .filter(p -> !p.equals(self))
+                    .filter(p -> !LOCAL_FILES.contains(root.relativize(p).toString()))
                     .filter(p -> root.relativize(p).getNameCount() == 1 || !inSkippedDir(root.relativize(p)))
                     .filter(p -> BINARY_EXTENSIONS.stream().noneMatch(p.getFileName().toString().toLowerCase()::endsWith))
                     .forEach(p -> scan(root, p, findings));

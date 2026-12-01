@@ -1,0 +1,55 @@
+{
+  "project": "Knowledge Server",
+  "idPrefix": "KS",
+  "baseBranch": "main",
+  "types": [
+    "feature",
+    "fix",
+    "refactor",
+    "spike",
+    "chore"
+  ],
+  "approvals": {
+    "proposal": true,
+    "design": false,
+    "plan": false,
+    "implement": false,
+    "verify": false
+  },
+  "autopilot": {
+    "maxIdleStops": 2,
+    "maxGateAttempts": 3,
+    "maxVerifyAttempts": 3
+  },
+  "git": {
+    "branchPerTicket": false,
+    "commitPerTask": false
+  },
+  "modules": {
+    "kb-server": {
+      "cwd": "kb-server",
+      "verify": [
+        "./gradlew check"
+      ]
+    },
+    "kb-explorer": {
+      "cwd": "kb-explorer",
+      "verify": [
+        "npm test"
+      ]
+    }
+  },
+  "hooks": {
+    "deny": [
+      {
+        "pattern": "(^|/)(build|dist)/",
+        "message": "{path} is build output. Change the sources instead."
+      },
+      {
+        "pattern": "^(kb-server|kb-explorer)/",
+        "early": true,
+        "message": "{ticket} is in the {stage} stage on autopilot, so implementation edits are blocked until the plan gate passes. Put code sketches in design.md for now."
+      }
+    ]
+  }
+}

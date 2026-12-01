@@ -1,0 +1,13 @@
+{
+  "rules": [
+    {
+      "id": "R01",
+      "policy": "P-07",
+      "type": "forbid-pattern",
+      "severity": "error",
+      "paths": ["kb-server/src/main/**/*.java"],
+      "pattern": "System\\.(out|err)\\.print|\\.printStackTrace\\(",
+      "message": "log through SLF4J; no System.out/err or printStackTrace"
+    }
+  ]
+}

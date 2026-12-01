@@ -1,0 +1,13 @@
+# Developer Cockpit project file for the knowledge-server repository (SPEC-0086).
+# Opening this folder in the cockpit shows its spec tickets (KS-nnnn) and the sample knowledge.
+
+project:
+  name: Knowledge Server
+  description: MCP and REST server (kb-server) and web UI (kb-explorer) for searching knowledge repositories
+
+knowledgeBase:
+  # The sample repository the tests and the demo use.
+  root: examples/sample-knowledge
+
+specs:
+  cli: specs/tools/spec.mjs

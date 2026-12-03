@@ -96,7 +96,8 @@ To let the client start the server itself over stdio, see [kb-server/README.md](
 
 The tools are `getKnowledgeBaseOverview` (compact by default, with optional `repository`,
 `category` and `type` filters and a `detailed` flag), `searchKnowledgeBase` (with an optional
-`repository` filter), `readKnowledgeBase` and `getRelatedKnowledge` (the documents related to one
+`repository` filter, and `relatedTo` to search only one document and the documents related to it),
+`readKnowledgeBase` and `getRelatedKnowledge` (the documents related to one
 document through its `relations`, in both directions). Every document is also an MCP resource (`kb://<repository>/<path>`),
 and two prompts, `implement-from-spec` and `validate-against-spec`, support spec-driven work. How
 it works: [kb-server/docs/ARCHITECTURE.md](kb-server/docs/ARCHITECTURE.md).

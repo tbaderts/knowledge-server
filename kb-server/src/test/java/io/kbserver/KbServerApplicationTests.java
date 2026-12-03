@@ -83,6 +83,22 @@ class KbServerApplicationTests {
 				.contains("`sample/decisions/ADR-002-catalogue-search-engine.md`",
 						"`sample/concepts/reservations.md`", "`sample/concepts/loan-lifecycle.md`")
 				.doesNotContain("unresolved");
+		assertThat(Arrays.stream(toolCallbacks.getToolCallbacks()).map(ToolCallback::getToolDefinition)
+				.filter(d -> d.name().equals("searchKnowledgeBase")).findFirst().orElseThrow().inputSchema())
+				.contains("\"relatedTo\"", "\"relatedDepth\"", "\"repository\"");
+		// the new parameters are optional: an existing call without them stays valid
+		String searchSchema = Arrays.stream(toolCallbacks.getToolCallbacks()).map(ToolCallback::getToolDefinition)
+				.filter(d -> d.name().equals("searchKnowledgeBase")).findFirst().orElseThrow().inputSchema();
+		java.util.regex.Matcher required = java.util.regex.Pattern
+				.compile("\"required\"\\s*:\\s*\\[([^\\]]*)\\]").matcher(searchSchema);
+		assertThat(required.find()).as("the schema lists required parameters: %s", searchSchema).isTrue();
+		assertThat(required.group(1)).contains("query").doesNotContain("relatedTo", "relatedDepth");
+		// search around late fees: the concept itself, what it depends on and the guide it constrains
+		String scoped = tools.searchKnowledgeBase("loan", 20, null, null, null, null, null, "Fines", null);
+		assertThat(scoped)
+				.contains("Scope: `sample/concepts/late-fees.md` and its related documents (depth 1): 3 documents in scope")
+				.contains("`sample/concepts/loan-lifecycle.md").contains("`sample/guides/renewals.md")
+				.doesNotContain("`sample/concepts/reservations.md", "`sample/concepts/catalogue.md", "`sample/decisions/");
 		assertThat(tools.getKnowledgeBaseOverview(null, null, null, "Guide"))
 				.contains("`sample/guides/renewals.md`").doesNotContain("late-fees.md");
 	}

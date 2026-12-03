@@ -30,6 +30,23 @@ test('getLinks asks the links endpoint for the document', async () => {
   assert.deepEqual(links.backlinks, ['b.md']);
 });
 
+test('getRelations asks the relations endpoint for the document', async () => {
+  const body = {
+    names: ['Fines'],
+    outgoing: [{ relation: 'depends on', target: 'sample/a.md', title: 'A', targetText: 'a' }],
+    incoming: [{ relation: 'constrains', source: 'sample/b.md', title: 'B' }],
+  };
+  const urls = captureFetch(body);
+  const relations = await kbApi.getRelations('sample/concepts/late fees.md');
+  assert.match(urls[0], /\/documents\/relations\?path=sample%2Fconcepts%2Flate\+fees\.md$/);
+  assert.deepEqual(relations, body);
+});
+
+test('getRelations fails when the server does not know the endpoint', async () => {
+  globalThis.fetch = (async () => new Response('', { status: 404 })) as typeof fetch;
+  await assert.rejects(() => kbApi.getRelations('sample/a.md'), /Failed to load relations for: sample\/a\.md/);
+});
+
 test('search functions send the repository filter; listRepositories asks /repositories', async () => {
   const urls = captureFetch([{ name: 'sample', available: true, documentCount: 3 }]);
   await kbApi.searchHybrid('orders', 20, { repository: 'handbook' });

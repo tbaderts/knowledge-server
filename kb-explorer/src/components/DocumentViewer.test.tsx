@@ -9,6 +9,7 @@ vi.mock('../services/api', () => ({
     listDocuments: vi.fn(async () => []),
     readDocument: vi.fn(),
     getLinks: vi.fn(async () => ({ outgoing: [], backlinks: [] })),
+    getRelations: vi.fn(async () => ({ names: [], outgoing: [], incoming: [] })),
     listSections: vi.fn(async () => []),
   },
 }));

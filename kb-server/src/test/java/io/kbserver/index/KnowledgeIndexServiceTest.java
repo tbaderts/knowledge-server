@@ -212,4 +212,29 @@ class KnowledgeIndexServiceTest {
         SearchResponse response = index.search("alib", 5, null, null);
         assertTrue(response.hits().isEmpty(), "substring fragments must not match tokens");
     }
+
+    @Test
+    void pathsRestrictTheSearch() {
+        String base = kb.getFileName().toString();
+        SearchResponse everywhere = index.search("orders", 10, null, null, null, null, null, null, SearchMode.KEYWORD);
+        assertTrue(everywhere.hits().stream().anyMatch(h -> h.path().equals(base + "/alpha.md")), "alpha matches");
+        assertTrue(everywhere.hits().stream().anyMatch(h -> h.path().equals(base + "/beta.md")), "beta matches");
+
+        SearchResponse onlyBeta = index.search("orders", 10, null, null, null, null, null,
+                java.util.Set.of(base + "/beta.md", base + "/no-such.md"), SearchMode.KEYWORD);
+        assertFalse(onlyBeta.hits().isEmpty());
+        assertTrue(onlyBeta.hits().stream().allMatch(h -> h.path().equals(base + "/beta.md")),
+                "only beta: " + onlyBeta.hits().stream().map(SearchHit::citation).toList());
+        assertTrue(onlyBeta.totalMatches() < everywhere.totalMatches(), "the total counts the restricted set");
+
+        SearchResponse nothing = index.search("orders", 10, null, null, null, null, null,
+                java.util.Set.of(), SearchMode.KEYWORD);
+        assertTrue(nothing.hits().isEmpty());
+        assertEquals(0, nothing.totalMatches());
+
+        // other filters still apply together with the paths
+        SearchResponse draftOnly = index.search("orders", 10, null, "Complete", null, null, null,
+                java.util.Set.of(base + "/beta.md"), SearchMode.KEYWORD);
+        assertTrue(draftOnly.hits().isEmpty(), "beta is a draft");
+    }
 }

@@ -1,4 +1,4 @@
-import type { DocMeta, DocContent, DocLinks, SearchHit, HybridSearchHit, DocSection, RepositoryInfo } from '../types/index.ts';
+import type { DocMeta, DocContent, DocLinks, DocRelations, SearchHit, HybridSearchHit, DocSection, RepositoryInfo } from '../types/index.ts';
 import { searchParams, type SearchFilters } from '../okf/search.ts';
 
 // Relative by default: the Vite dev server and the nginx image proxy /api to kb-server. Override with
@@ -70,6 +70,16 @@ export const kbApi = {
     const params = new URLSearchParams({ path });
     const response = await fetch(`${API_BASE_URL}/documents/links?${params}`);
     if (!response.ok) throw new Error(`Failed to load links for: ${path}`);
+    return response.json();
+  },
+
+  /**
+   * Names and typed relations of a document: those it declares and those declared to it
+   */
+  async getRelations(path: string): Promise<DocRelations> {
+    const params = new URLSearchParams({ path });
+    const response = await fetch(`${API_BASE_URL}/documents/relations?${params}`);
+    if (!response.ok) throw new Error(`Failed to load relations for: ${path}`);
     return response.json();
   },
 

@@ -72,8 +72,106 @@ class KnowledgeApiControllerTest {
                 new io.kbserver.docs.ConceptRelations(repository));
         index.rebuild();
         client = WebTestClient.bindToController(
-                new KnowledgeApiController(repository, parser, index, new ConceptLinks(repository))).build();
+                new KnowledgeApiController(repository, parser, index, new ConceptLinks(repository),
+                        new io.kbserver.docs.ConceptRelations(repository))).build();
         base = kb.getFileName().toString();
+
+        // a second, separate repository for the relations endpoint
+        Files.writeString(rel.resolve("alpha.md"), """
+                ---
+                type: Concept
+                title: "Alpha"
+                names: [Fines, Late fees]
+                relations:
+                  uses: [beta.md, no-such-thing]
+                ---
+                # Alpha
+
+                Alpha uses beta.
+                """);
+        Files.writeString(rel.resolve("beta.md"), """
+                ---
+                type: Concept
+                title: "Beta"
+                ---
+                # Beta
+
+                Beta is used.
+                """);
+        // no title: the response carries a null title for it
+        Files.writeString(rel.resolve("gamma.md"), """
+                ---
+                type: Concept
+                relations:
+                  mentions: [alpha.md]
+                ---
+                Gamma mentions alpha.
+                """);
+        DocumentRepository relRepository = new DocumentRepository(
+                io.kbserver.docs.RepositoryProperties.of("rel=" + rel), parser);
+        KnowledgeIndexService relIndex = new KnowledgeIndexService(relRepository, new SectionChunker(parser, properties),
+                IndexTestSupport.disabledEmbeddings(properties), new ConceptLinks(relRepository),
+                new io.kbserver.docs.ConceptRelations(relRepository));
+        relIndex.rebuild();
+        relClient = WebTestClient.bindToController(
+                new KnowledgeApiController(relRepository, parser, relIndex, new ConceptLinks(relRepository),
+                        new io.kbserver.docs.ConceptRelations(relRepository))).build();
+    }
+
+    @TempDir
+    static Path rel;
+
+    static WebTestClient relClient;
+
+    private static WebTestClient.BodyContentSpec relations(String path) {
+        return relClient.get().uri(b -> b.path("/api/kb/documents/relations").queryParam("path", path).build())
+                .exchange().expectStatus().isOk().expectBody();
+    }
+
+    @Test
+    void relationsEndpointListsDeclaredRelations() {
+        relations("rel/alpha.md")
+                .jsonPath("$.outgoing.length()").isEqualTo(2)
+                .jsonPath("$.outgoing[0].relation").isEqualTo("uses")
+                .jsonPath("$.outgoing[0].target").isEqualTo("rel/beta.md")
+                .jsonPath("$.outgoing[0].title").isEqualTo("Beta")
+                .jsonPath("$.outgoing[1].relation").isEqualTo("uses")
+                .jsonPath("$.outgoing[1].target").isEmpty()
+                .jsonPath("$.outgoing[1].title").isEmpty()
+                .jsonPath("$.outgoing[1].targetText").isEqualTo("no-such-thing")
+                // a source without a title: the path is there, the title is null
+                .jsonPath("$.incoming.length()").isEqualTo(1)
+                .jsonPath("$.incoming[0].relation").isEqualTo("mentions")
+                .jsonPath("$.incoming[0].source").isEqualTo("rel/gamma.md")
+                .jsonPath("$.incoming[0].title").isEmpty();
+    }
+
+    @Test
+    void relationsEndpointListsIncomingRelations() {
+        relations("rel/beta.md")
+                .jsonPath("$.incoming.length()").isEqualTo(1)
+                .jsonPath("$.incoming[0].relation").isEqualTo("uses")
+                .jsonPath("$.incoming[0].source").isEqualTo("rel/alpha.md")
+                .jsonPath("$.incoming[0].title").isEqualTo("Alpha")
+                .jsonPath("$.outgoing.length()").isEqualTo(0);
+    }
+
+    @Test
+    void relationsEndpointReturnsNames() {
+        relations("rel/alpha.md")
+                .jsonPath("$.names.length()").isEqualTo(2)
+                .jsonPath("$.names[0]").isEqualTo("Fines")
+                .jsonPath("$.names[1]").isEqualTo("Late fees");
+        relations("rel/beta.md").jsonPath("$.names.length()").isEqualTo(0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"rel/unknown.md", "nope/unknown.md", "../../etc/passwd", "rel/../../etc/passwd"})
+    void relationsEndpointIsEmptyForUnknownPaths(String path) {
+        relations(path)
+                .jsonPath("$.names.length()").isEqualTo(0)
+                .jsonPath("$.outgoing.length()").isEqualTo(0)
+                .jsonPath("$.incoming.length()").isEqualTo(0);
     }
 
     static String base;
@@ -182,7 +280,8 @@ class KnowledgeApiControllerTest {
                 new io.kbserver.docs.ConceptRelations(repository));
             index.rebuild();
             multi = WebTestClient.bindToController(
-                    new KnowledgeApiController(repository, parser, index, new ConceptLinks(repository))).build();
+                    new KnowledgeApiController(repository, parser, index, new ConceptLinks(repository),
+                            new io.kbserver.docs.ConceptRelations(repository))).build();
         }
 
         @ParameterizedTest

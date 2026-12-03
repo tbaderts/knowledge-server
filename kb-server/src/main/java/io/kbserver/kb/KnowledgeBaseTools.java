@@ -3,13 +3,19 @@ package io.kbserver.kb;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import io.kbserver.docs.ConceptLinks;
 import io.kbserver.docs.ConceptLinks.Link;
 import io.kbserver.docs.ConceptRelations;
+import io.kbserver.docs.ConceptRelations.Direction;
+import io.kbserver.docs.ConceptRelations.Entity;
+import io.kbserver.docs.ConceptRelations.Lookup;
+import io.kbserver.docs.ConceptRelations.Related;
 import io.kbserver.docs.ConceptRelations.Relation;
 import io.kbserver.docs.DocumentRepository;
 import io.kbserver.docs.DocumentRepository.DocMeta;
@@ -88,14 +94,22 @@ public class KnowledgeBaseTools {
             type (OKF concept type, e.g. 'Capability', 'Requirement', 'Specification', 'Interface', 'Decision'), \
             tag (one tag), \
             status ('draft', 'stable', 'deprecated'; legacy 'Active'/'Complete' mean stable, 'Draft' means draft; \
-            deprecated documents are left out unless status='deprecated' is asked for) \
-            and category (top-level folder of a repository, e.g. 'architecture' or 'concepts').""")
+            deprecated documents are left out unless status='deprecated' is asked for), \
+            category (top-level folder of a repository, e.g. 'architecture' or 'concepts') \
+            and relatedTo (a document path, id or name: search only that document and the documents related \
+            to it through typed relations, in both directions; relatedDepth, 1 to 3, widens that to documents \
+            further away). An unknown relatedTo gives no results and says so.""")
     public String searchKnowledgeBase(String query, Integer topK, String category, String status,
                                       String type, String tag,
                                       @ToolParam(required = false, description = "Limit results to one knowledge repository (see getKnowledgeBaseOverview)")
-                                      String repository) {
-        log.info("[MCP] searchKnowledgeBase query='{}' topK={} category={} status={} type={} tag={} repository={}",
-                query, topK, category, status, type, tag, repository);
+                                      String repository,
+                                      @ToolParam(required = false, description = "Search only one document and the documents related to it: a document path, front matter id or name (see getRelatedKnowledge)")
+                                      String relatedTo,
+                                      @ToolParam(required = false, description = "With relatedTo: how many relation steps count as related, 1 (default) to 3")
+                                      Integer relatedDepth) {
+        log.info("[MCP] searchKnowledgeBase query='{}' topK={} category={} status={} type={} tag={} repository={} "
+                        + "relatedTo={} relatedDepth={}",
+                query, topK, category, status, type, tag, repository, relatedTo, relatedDepth);
         if (!StringUtils.hasText(query)) {
             return "Error: query must not be empty.";
         }
@@ -110,8 +124,41 @@ public class KnowledgeBaseTools {
               .append("\n");
             return md.toString();
         }
+        // relatedTo: the search covers one document and the documents related to it
+        Entity scopeOf = null;
+        Set<String> scope = null;
+        int scopeDepth = 1;
+        if (StringUtils.hasText(relatedTo)) {
+            String asked = relatedTo.strip();
+            Lookup lookup = conceptRelations.lookup(asked);
+            if (lookup.entity() == null) {
+                md.append("Results: 0\n\n");
+                if (lookup.candidates().isEmpty()) {
+                    md.append("relatedTo: no document with path, id or name '").append(asked).append("'.\n")
+                      .append("Use getKnowledgeBaseOverview() to list the documents.\n");
+                } else {
+                    md.append("relatedTo '").append(asked)
+                      .append("' matches several documents. Search again with one of these paths:\n");
+                    lookup.candidates().forEach(c -> md.append("- `").append(c.path()).append("`\n"));
+                }
+                return md.toString();
+            }
+            scopeOf = lookup.entity();
+            scopeDepth = relatedDepth == null || relatedDepth < 1 ? 1
+                    : Math.min(relatedDepth, ConceptRelations.MAX_DEPTH);
+            scope = new LinkedHashSet<>();
+            scope.add(scopeOf.path());
+            for (Direction direction : Direction.values()) {
+                for (Related related : conceptRelations.walk(scopeOf.path(), direction, null, scopeDepth)) {
+                    if (related.entity() != null) {
+                        scope.add(related.entity().path());
+                    }
+                }
+            }
+        }
+
         int k = topK == null || topK <= 0 ? DEFAULT_TOP_K : Math.min(topK, MAX_TOP_K);
-        SearchResponse response = index.search(query, k, category, status, type, tag, repo,
+        SearchResponse response = index.search(query, k, category, status, type, tag, repo, scope,
                 KnowledgeIndexService.SearchMode.HYBRID);
 
         md.append("Mode: ").append(response.usedVectorSearch()
@@ -119,12 +166,34 @@ public class KnowledgeBaseTools {
         md.append(response.hits().size()).append(" of ")
                 .append(response.totalMatches()).append(" matching sections");
         if (repo != null) md.append(" in repository ").append(repo);
-        md.append("\n\n");
+        md.append("\n");
+        if (scope != null) {
+            md.append("Scope: `").append(scopeOf.path()).append("`");
+            if (scope.size() == 1) {
+                md.append(" only: it has no related documents");
+                long unresolved = conceptRelations.outgoing(scopeOf.path()).stream().filter(r -> !r.resolved()).count();
+                if (unresolved > 0) {
+                    md.append(" (").append(unresolved).append(unresolved == 1 ? " relation target is" : " relation targets are")
+                      .append(" unresolved, see getRelatedKnowledge)");
+                }
+            } else {
+                md.append(" and its related documents (depth ").append(scopeDepth).append("): ")
+                  .append(scope.size()).append(" documents in scope");
+            }
+            if (relatedDepth != null && relatedDepth > ConceptRelations.MAX_DEPTH) {
+                md.append(" · relatedDepth limited to ").append(ConceptRelations.MAX_DEPTH).append(" (the maximum)");
+            }
+            md.append("\n");
+        }
+        md.append("\n");
 
         if (response.hits().isEmpty()) {
             md.append("No matches. Suggestions:\n");
             md.append("- Try different terms, or drop a filter\n");
             md.append("- Call getKnowledgeBaseOverview() to browse all repositories, documents and sections\n");
+            if (scope != null) {
+                md.append("- Drop relatedTo to search all documents\n");
+            }
             return md.toString();
         }
 
@@ -148,6 +217,12 @@ public class KnowledgeBaseTools {
         }
         md.append("\nTo read any result in full: `readKnowledgeBase(path, anchor)`.\n");
         return md.toString();
+    }
+
+    /** Search without a relatedTo scope. */
+    public String searchKnowledgeBase(String query, Integer topK, String category, String status,
+                                      String type, String tag, String repository) {
+        return searchKnowledgeBase(query, topK, category, status, type, tag, repository, null, null);
     }
 
     /** Search across all repositories (no repository filter). */

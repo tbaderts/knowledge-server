@@ -14,6 +14,7 @@ vi.mock('./services/api', () => ({
     searchSemantic: vi.fn(),
     searchHybrid: vi.fn(),
     getLinks: vi.fn(),
+    getRelations: vi.fn(),
     listSections: vi.fn(),
   },
 }));
@@ -58,6 +59,7 @@ beforeEach(() => {
   api.listDocuments.mockResolvedValue(DOCS);
   api.readDocument.mockImplementation(async (path: string) => ({ path, content: `# ${path}\n\nBody of ${path}.`, totalLength: 10, from: 0, to: 10 }));
   api.getLinks.mockResolvedValue({ outgoing: [], backlinks: [] });
+  api.getRelations.mockResolvedValue({ names: [], outgoing: [], incoming: [] });
   api.listSections.mockResolvedValue([]);
   api.searchKeyword.mockResolvedValue(DOCS.map((d) => ({ path: d.path, score: 90, snippet: 'a snippet' })));
   api.searchSemantic.mockResolvedValue([hit(DOCS[1].path)]);
@@ -301,6 +303,106 @@ describe('existing behaviour still works', () => {
     });
     await screen.findByText(`Body of ${DOCS[1].path}.`);
     expect(api.readDocument).toHaveBeenCalledWith(DOCS[1].path);
+  });
+
+  it('the relations panel opens a related document', async () => {
+    api.getRelations.mockImplementation(async (path: string) =>
+      path === DOCS[0].path
+        ? { names: [], outgoing: [{ relation: 'depends on', target: DOCS[1].path, title: 'Execution', targetText: 'execution' }], incoming: [] }
+        : { names: [], outgoing: [], incoming: [{ relation: 'depends on', source: DOCS[0].path, title: 'Order Lifecycle' }] },
+    );
+    window.history.replaceState(null, '', `/?doc=${encodeURIComponent(DOCS[0].path)}`);
+    renderApp();
+    await screen.findByText(`Body of ${DOCS[0].path}.`);
+    await within(pageAside()).findByRole('heading', { name: 'Relations (1)' });
+
+    await act(async () => {
+      fireEvent.click(within(pageAside()).getByRole('button', { name: 'Execution' }));
+    });
+    await screen.findByText(`Body of ${DOCS[1].path}.`);
+    expect(new URLSearchParams(window.location.search).get('doc')).toBe(DOCS[1].path);
+    // the opened document shows its own relations: the one pointing back
+    await within(pageAside()).findByRole('heading', { name: 'Related from (1)' });
+    expect(within(pageAside()).queryByRole('heading', { name: /^Relations/ })).toBeNull();
+  });
+
+  it('the header shows the other names of a document', async () => {
+    api.getRelations.mockImplementation(async (path: string) => ({
+      names: path === DOCS[0].path ? ['Fines', 'Late fees'] : [],
+      outgoing: [],
+      incoming: [],
+    }));
+    window.history.replaceState(null, '', `/?doc=${encodeURIComponent(DOCS[0].path)}`);
+    renderApp();
+    await screen.findByText(`Body of ${DOCS[0].path}.`);
+    const names = await screen.findByText('Also known as:');
+    expect(names.parentElement!.textContent).toBe('Also known as: Fines, Late fees');
+    // the header and the panel share one request for the document
+    expect(api.getRelations).toHaveBeenCalledTimes(1);
+    // names alone open no relations block
+    expect(within(pageAside()).queryByRole('heading', { name: /Relations|Related from/ })).toBeNull();
+  });
+
+  it('one relations request per document, although the header mounts after the panel', async () => {
+    // the relations answer first, the document body later: the header then finds the answer in place
+    api.readDocument.mockImplementation(async (path: string) => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      return { path, content: `# ${path}\n\nBody of ${path}.`, totalLength: 10, from: 0, to: 10 };
+    });
+    api.getRelations.mockResolvedValue({
+      names: ['Fines'],
+      outgoing: [{ relation: 'depends on', target: DOCS[1].path, title: 'Execution', targetText: 'execution' }],
+      incoming: [],
+    });
+    window.history.replaceState(null, '', `/?doc=${encodeURIComponent(DOCS[0].path)}`);
+    renderApp();
+    await within(pageAside()).findByRole('heading', { name: 'Relations (1)' });
+    expect(screen.queryByText(`Body of ${DOCS[0].path}.`)).toBeNull();
+    await screen.findByText(`Body of ${DOCS[0].path}.`);
+    await screen.findByText('Also known as:');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(api.getRelations).toHaveBeenCalledTimes(1);
+  });
+
+  it('a document without an OKF type still shows its other names', async () => {
+    const plain: DocMeta = { ...DOCS[0], okf: { title: 'Order Lifecycle', tags: [] } as unknown as DocMeta['okf'] };
+    api.listDocuments.mockResolvedValue([plain, DOCS[1]]);
+    api.getRelations.mockResolvedValue({ names: ['Fines'], outgoing: [], incoming: [] });
+    window.history.replaceState(null, '', `/?doc=${encodeURIComponent(plain.path)}`);
+    renderApp();
+    await screen.findByText(`Body of ${plain.path}.`);
+    const names = await screen.findByText('Also known as:');
+    expect(names.parentElement!.textContent).toBe('Also known as: Fines');
+    // no OKF block: no type pill
+    expect(screen.queryByText('Knowledge repository')).toBeNull();
+    expect(names.parentElement!.parentElement!.children).toHaveLength(1);
+  });
+
+  it('a document without names and relations looks as before', async () => {
+    api.getLinks.mockResolvedValue({ outgoing: [{ target: DOCS[1].path, exists: true }], backlinks: [] });
+    window.history.replaceState(null, '', `/?doc=${encodeURIComponent(DOCS[0].path)}`);
+    renderApp();
+    await screen.findByText(`Body of ${DOCS[0].path}.`);
+    await within(pageAside()).findByRole('heading', { name: 'Links (1)' });
+    await waitFor(() => expect(api.getRelations).toHaveBeenCalledWith(DOCS[0].path));
+    expect(screen.queryByText('Also known as:')).toBeNull();
+    expect(within(pageAside()).getAllByRole('heading').map((h) => h.textContent!.trim())).toEqual(['Links (1)']);
+  });
+
+  it('a failed relations request leaves the document, contents and links in place', async () => {
+    api.getRelations.mockRejectedValue(new Error('Failed to load relations'));
+    api.listSections.mockResolvedValue([{ title: 'Order States', level: 2, lineNumber: 3 }]);
+    api.getLinks.mockResolvedValue({ outgoing: [{ target: DOCS[1].path, exists: true }], backlinks: [] });
+    window.history.replaceState(null, '', `/?doc=${encodeURIComponent(DOCS[0].path)}`);
+    renderApp();
+    await screen.findByText(`Body of ${DOCS[0].path}.`);
+    const toc = await within(pageAside()).findByRole('navigation');
+    expect(within(toc).getAllByRole('link').map((a) => a.textContent)).toEqual(['Order States']);
+    await within(pageAside()).findByRole('button', { name: 'Execution' });
+    await waitFor(() => expect(api.getRelations).toHaveBeenCalled());
+    expect(within(pageAside()).queryByRole('heading', { name: /Relations|Related from/ })).toBeNull();
+    expect(screen.queryByText('Also known as:')).toBeNull();
+    expect(screen.queryByText(/Failed to load relations/)).toBeNull();
   });
 
   it('the tree switches between Types and Folders', async () => {

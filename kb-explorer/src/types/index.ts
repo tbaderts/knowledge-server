@@ -43,6 +43,28 @@ export interface DocLinks {
   backlinks: string[];
 }
 
+// One relation a document declares; target and title are null when targetText matched no document
+export interface OutgoingRelation {
+  relation: string;
+  target: string | null;
+  title: string | null;
+  targetText: string;
+}
+
+// One relation another document declares to this one
+export interface IncomingRelation {
+  relation: string;
+  source: string;
+  title: string | null;
+}
+
+// Names and typed relations of a document, from GET /api/kb/documents/relations
+export interface DocRelations {
+  names: string[];
+  outgoing: OutgoingRelation[];
+  incoming: IncomingRelation[];
+}
+
 // Document content from MCP readDomainDoc
 export interface DocContent {
   path: string;

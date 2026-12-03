@@ -549,6 +549,17 @@ class KnowledgeBaseToolsTest {
             assertEquals(EXPECTED_DETAILED, normalise(plain.getKnowledgeBaseOverview("plain", "guides", true)));
         }
 
+        @Test
+        void searchWithoutRelatedToIsUnchanged() {
+            assertEquals(EXPECTED_SEARCH,
+                    plain.searchKnowledgeBase("gadget tray colour", 5, null, null, null, null, null));
+            // a blank relatedTo is no relatedTo, and relatedDepth alone does nothing
+            assertEquals(EXPECTED_SEARCH,
+                    plain.searchKnowledgeBase("gadget tray colour", 5, null, null, null, null, null, null, null));
+            assertEquals(EXPECTED_SEARCH,
+                    plain.searchKnowledgeBase("gadget tray colour", 5, null, null, null, null, null, " ", 2));
+        }
+
         /** The index time and size differ from run to run and machine to machine. */
         private static String normalise(String overview) {
             return overview.replaceAll("- Indexed at: [^\n]*", "- Indexed at: <time>")
@@ -582,6 +593,43 @@ class KnowledgeBaseToolsTest {
                 **Section outline** (use `readKnowledgeBase(path, anchor)` to re-read one):
                 - `#sorting-gadgets` Sorting Gadgets (line 9)
                   - `#steps` Steps (line 13)
+                """;
+
+        static final String EXPECTED_SEARCH = """
+                ## Knowledge base search: "gadget tray colour"
+                Mode: BM25 keyword only — 5 of 5 matching sections
+
+                ### 1. [plain] `plain/guides/sorting.md#steps`
+                **sorting.md > Sorting Gadgets > Steps** (lines 13-16) — Guide · stable · unverified — score 0.0164 · keyword #1
+
+                > Put every gadget in the tray that matches its colour, then weigh the trays.
+
+                ### 2. [plain] `plain/guides/sorting.md#sorting-gadgets`
+                **sorting.md > Sorting Gadgets** (lines 9-12) — Guide · stable · unverified — score 0.0161 · keyword #2
+
+                > Gadgets are sorted by colour, see [Gadget Sizes](../sizes.md).
+
+                ### 3. [plain] `plain/sizes.md#gadget-sizes`
+                **sizes.md > Gadget Sizes** (lines 8-11) — Specification · draft · unverified — score 0.0159 · keyword #3
+
+                > Gadgets come in small, medium and large.
+
+                ### 4. [plain] `plain/guides/sorting.md`
+                **sorting.md** (lines 1-8) — Guide · stable · unverified — score 0.0156 · keyword #4
+
+                > Sorting Gadgets
+                > How gadgets are sorted.
+                > Tags: gadgets
+
+                ### 5. [plain] `plain/sizes.md`
+                **sizes.md** (lines 1-7) — Specification · draft · unverified — score 0.0154 · keyword #5
+
+                > Gadget Sizes
+                > The sizes gadgets come in.
+                > Tags: gadgets
+
+
+                To read any result in full: `readKnowledgeBase(path, anchor)`.
                 """;
 
         static final String EXPECTED_OVERVIEW = """
@@ -770,6 +818,245 @@ class KnowledgeBaseToolsTest {
             String blank = rel.getKnowledgeBaseOverview(null, null, null, " ").replaceAll("- Indexed at: [^\n]*", "");
             assertEquals(plain, blank);
             assertFalse(plain.contains("- Filter:"), plain);
+        }
+    }
+
+    /** searchKnowledgeBase limited to one document and the documents related to it. */
+    @Nested
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    class RelatedSearch {
+
+        KnowledgeBaseTools rs;
+
+        @BeforeAll
+        void setUp(@TempDir Path root) throws IOException {
+            Path dir = Files.createDirectories(root.resolve("rs"));
+            Path other = Files.createDirectories(root.resolve("rs2"));
+            Files.createDirectories(dir.resolve("noise"));
+            // A -> B -> C by relations; D, lonely and the second repository are unrelated
+            Files.writeString(dir.resolve("a.md"), """
+                    ---
+                    type: Specification
+                    title: "Doc A"
+                    id: a-id
+                    names: [A Short]
+                    relations:
+                      uses: [b, no-such-target]
+                    ---
+                    # Doc A
+
+                    Document A explains how plorbwire is strung between the two posts of the frame.
+                    """);
+            Files.writeString(dir.resolve("b.md"), """
+                    ---
+                    type: Guide
+                    title: "Doc B"
+                    names: [shared]
+                    relations:
+                      needs: [c]
+                    ---
+                    # Doc B
+
+                    Document B is a long guide about plorbwire maintenance. It walks through inspection,
+                    cleaning, tensioning and storage, with many words about each of these steps so that
+                    this section is long, and somewhere in the middle it mentions the zimblat valve once,
+                    before going on about inspection intervals, cleaning cloths, tension gauges, storage
+                    racks, labels, logbooks and the order in which all of these are best looked after.
+                    """);
+            Files.writeString(dir.resolve("c.md"), """
+                    ---
+                    type: Specification
+                    title: "Doc C"
+                    ---
+                    # Doc C
+
+                    Document C lists the plorbwire gauges that are allowed on the frame.
+                    """);
+            Files.writeString(dir.resolve("d.md"), """
+                    ---
+                    type: Guide
+                    title: "Doc D"
+                    ---
+                    # Doc D
+
+                    Document D is about plorbwire too, but nothing relates it to the others.
+                    """);
+            Files.writeString(dir.resolve("lonely.md"), """
+                    ---
+                    type: Guide
+                    title: "Lonely"
+                    ---
+                    # Lonely
+
+                    A lonely document that also mentions plorbwire and relates to nothing at all.
+                    """);
+            // its only relation points nowhere; and a deprecated document that relates to C
+            Files.writeString(dir.resolve("dangling.md"), """
+                    ---
+                    type: Guide
+                    title: "Dangling"
+                    relations:
+                      uses: [nowhere-at-all]
+                    ---
+                    # Dangling
+
+                    A document about plorbwire whose only relation target does not exist.
+                    """);
+            Files.writeString(dir.resolve("old.md"), """
+                    ---
+                    type: Guide
+                    title: "Old"
+                    status: deprecated
+                    relations:
+                      replaces: [c]
+                    ---
+                    # Old
+
+                    The old plorbwire gauge list, kept for the record only.
+                    """);
+            for (int i = 1; i <= 60; i++) {
+                Files.writeString(dir.resolve("noise/n%02d.md".formatted(i)),
+                        "# Noise %d\n\nThe zimblat valve, zimblat valve, zimblat valve number %d.\n".formatted(i, i));
+            }
+            Files.writeString(other.resolve("elsewhere.md"), """
+                    ---
+                    type: Guide
+                    title: "Elsewhere"
+                    names: [shared]
+                    ---
+                    # Elsewhere
+
+                    Another repository has its own plorbwire document with the same other name.
+                    """);
+            rs = buildTools("rs=" + dir, "rs2=" + other);
+        }
+
+        private String search(String query, String relatedTo, Integer relatedDepth) {
+            return rs.searchKnowledgeBase(query, 20, null, null, null, null, null, relatedTo, relatedDepth);
+        }
+
+        /** The documents cited by the hits of an answer. */
+        private static java.util.Set<String> cited(String answer) {
+            java.util.Set<String> paths = new java.util.TreeSet<>();
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("(?m)^### \\d+\\. \\[[^\\]]+\\] `([^`#]+)").matcher(answer);
+            while (m.find()) {
+                paths.add(m.group(1));
+            }
+            return paths;
+        }
+
+        @Test
+        void searchIsLimitedToTheEntityAndItsRelatedDocuments() {
+            assertEquals(java.util.Set.of("rs/a.md", "rs/b.md", "rs/c.md", "rs/d.md", "rs/dangling.md", "rs/lonely.md",
+                            "rs2/elsewhere.md"),
+                    cited(search("plorbwire", null, null)), "without relatedTo every document matches");
+            assertEquals(java.util.Set.of("rs/a.md", "rs/b.md"), cited(search("plorbwire", "rs/a.md", null)));
+            // B: A points at it (incoming), it points at C (outgoing)
+            assertEquals(java.util.Set.of("rs/a.md", "rs/b.md", "rs/c.md"), cited(search("plorbwire", "rs/b.md", null)));
+        }
+
+        @Test
+        void relatedToAcceptsPathIdOrName() {
+            String byPath = search("plorbwire", "rs/a.md", null);
+            assertFalse(cited(byPath).isEmpty(), byPath);
+            assertEquals(byPath, search("plorbwire", "a-id", null));
+            assertEquals(byPath, search("plorbwire", " a short ", null));
+        }
+
+        @Test
+        void relatedDepthWidensTheScopeAndIsCapped() {
+            String two = search("plorbwire", "rs/a.md", 2);
+            assertEquals(java.util.Set.of("rs/a.md", "rs/b.md", "rs/c.md"), cited(two));
+            assertTrue(two.contains("(depth 2): 3 documents in scope"), two);
+            assertFalse(cited(search("plorbwire", "rs/a.md", null)).contains("rs/c.md"));
+            assertEquals(search("plorbwire", "rs/a.md", null), search("plorbwire", "rs/a.md", 0));
+
+            String three = search("plorbwire", "rs/a.md", 3);
+            String nine = search("plorbwire", "rs/a.md", 9);
+            assertTrue(nine.contains(" · relatedDepth limited to 3 (the maximum)\n"), nine);
+            assertEquals(three, nine.replace(" · relatedDepth limited to 3 (the maximum)", ""));
+            assertFalse(three.contains("limited"), three);
+        }
+
+        @Test
+        void otherFiltersStillApply() {
+            String guides = rs.searchKnowledgeBase("plorbwire", 20, null, null, "Guide", null, null, "rs/a.md", null);
+            assertEquals(java.util.Set.of("rs/b.md"), cited(guides));
+            String otherRepository = rs.searchKnowledgeBase("plorbwire", 20, null, null, null, null, "rs2", "rs/a.md", null);
+            assertTrue(cited(otherRepository).isEmpty(), otherRepository);
+            assertTrue(otherRepository.contains("- Drop relatedTo to search all documents"), otherRepository);
+        }
+
+        @Test
+        void relatedSectionIsFoundBelowTheUnrestrictedTop() {
+            String everywhere = rs.searchKnowledgeBase("zimblat valve", 5, null, null, null, null, null, null, null);
+            assertEquals(5, cited(everywhere).size(), everywhere);
+            assertTrue(cited(everywhere).stream().allMatch(p -> p.startsWith("rs/noise/")),
+                    "the 60 noise documents outrank B:\n" + everywhere);
+            // (that the restriction is applied before the candidate window is proven at index level,
+            // in ScopedSearchTest#pathsAreAppliedBeforeTheCandidateWindow)
+
+            String scoped = rs.searchKnowledgeBase("zimblat valve", 5, null, null, null, null, null, "a-id", null);
+            assertEquals(java.util.Set.of("rs/b.md"), cited(scoped));
+        }
+
+        @Test
+        void answerStatesTheScope() {
+            String scoped = search("plorbwire", "a-id", null);
+            assertTrue(scoped.startsWith("""
+                    ## Knowledge base search: "plorbwire"
+                    Mode: BM25 keyword only — """), scoped);
+            assertTrue(scoped.contains("""
+                    matching sections
+                    Scope: `rs/a.md` and its related documents (depth 1): 2 documents in scope
+
+                    ### 1. [rs] `rs/"""), scoped);
+
+            String lonely = search("plorbwire", "rs/lonely.md", 3);
+            assertTrue(lonely.contains("\nScope: `rs/lonely.md` only: it has no related documents\n\n"), lonely);
+            assertEquals(java.util.Set.of("rs/lonely.md"), cited(lonely));
+
+            String nothing = search("zimblat", "rs/lonely.md", null);
+            assertTrue(nothing.contains("No matches. Suggestions:") && nothing.contains("- Drop relatedTo to search all documents"), nothing);
+            assertFalse(search("zimblat-not-a-word", null, null).contains("Drop relatedTo"));
+        }
+
+        @Test
+        void deprecatedAndUnresolvedNeighboursAreHandled() {
+            // C's scope holds B (points at C), C and the deprecated Old (points at C); Old is in the
+            // scope but, like in any search, hidden unless deprecated documents are asked for
+            String aroundC = search("plorbwire", "rs/c.md", null);
+            assertTrue(aroundC.contains("Scope: `rs/c.md` and its related documents (depth 1): 3 documents in scope"), aroundC);
+            assertEquals(java.util.Set.of("rs/b.md", "rs/c.md"), cited(aroundC));
+            String deprecated = rs.searchKnowledgeBase("plorbwire", 20, null, "deprecated", null, null, null, "rs/c.md", null);
+            assertEquals(java.util.Set.of("rs/old.md"), cited(deprecated));
+
+            // a document whose only relation target matches nothing is searched alone, and the answer says why
+            String dangling = search("plorbwire", "rs/dangling.md", null);
+            assertTrue(dangling.contains("\nScope: `rs/dangling.md` only: it has no related documents "
+                    + "(1 relation target is unresolved, see getRelatedKnowledge)\n\n"), dangling);
+            assertEquals(java.util.Set.of("rs/dangling.md"), cited(dangling));
+        }
+
+        @Test
+        void unknownOrAmbiguousRelatedToRunsNoSearch() {
+            assertEquals("""
+                    ## Knowledge base search: "plorbwire"
+                    Results: 0
+
+                    relatedTo: no document with path, id or name 'nope'.
+                    Use getKnowledgeBaseOverview() to list the documents.
+                    """, search("plorbwire", "nope", null));
+            assertEquals("""
+                    ## Knowledge base search: "plorbwire"
+                    Results: 0
+
+                    relatedTo 'Shared' matches several documents. Search again with one of these paths:
+                    - `rs/b.md`
+                    - `rs2/elsewhere.md`
+                    """, search("plorbwire", "Shared", null));
+            assertTrue(search("plorbwire", "../../etc/passwd", null).contains("Results: 0"));
         }
     }
 

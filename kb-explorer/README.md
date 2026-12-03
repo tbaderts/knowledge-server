@@ -18,6 +18,11 @@ A React web UI for browsing and searching the knowledge repositories served by
   diagrams; an OKF header (type, status, trust, staleness, tags, sources); a table of contents;
   outgoing links and "cited by". Links between documents open in the explorer, and `?doc=<path>#anchor`
   deep links work.
+- **Relations**: the typed relations a document declares in its front matter, grouped by relation
+  name, and the relations other documents declare to it ("Related from"), each opening its
+  document; a target that matches no document is struck through. The header shows the document's
+  other names ("Also known as"). Both come from `GET /api/kb/documents/relations`; with a server
+  that lacks the endpoint they are simply not shown.
 - **Design tokens**: colours and font sizes come only from `src/theme/tokens.css` (dark only).
   `src/theme/styleRules.test.ts` and `src/theme/contrast.test.ts` enforce the rules and WCAG
   contrast.
@@ -61,9 +66,9 @@ The app calls the relative `/api/kb` by default. To call a server directly inste
 
 ```
 src/
-├── App.tsx              # shell: header with search, tree, document or results, TOC and links
+├── App.tsx              # shell: header with search, tree, document or results, TOC, relations and links
 ├── components/          # TreeView, SearchBar, SearchResults, DocumentViewer, DocumentHeader, …
-├── okf/                 # pure logic: sidebar trees, search params, links, header, status
+├── okf/                 # pure logic: sidebar trees, search params, links, relations, header, status
 ├── services/api.ts      # the /api/kb client
 ├── theme/               # design tokens and their tests
 └── types/               # API types

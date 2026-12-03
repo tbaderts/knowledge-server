@@ -27,7 +27,7 @@ How it works in depth: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | Tool | Purpose |
 |---|---|
 | `getKnowledgeBaseOverview(repository?, category?, detailed?, type?)` | Orientation, once per session. Compact by default: each repository's categories, then one line per concept with title, path, type, status and trust tier. `detailed=true` adds tags, staleness, description and section anchors; on a large knowledge base, combine it with a filter. `type` lists the documents of one type only. |
-| `searchKnowledgeBase(query, topK?, category?, status?, type?, tag?, repository?)` | One search entry point. Hybrid by default; each hit shows its repository, type, status and trust. |
+| `searchKnowledgeBase(query, topK?, category?, status?, type?, tag?, repository?, relatedTo?, relatedDepth?)` | One search entry point. Hybrid by default; each hit shows its repository, type, status and trust. `relatedTo` (a path, an `id` or a name) limits the search to that document and the documents related to it, in both directions; `relatedDepth` (1 to 3) widens that. |
 | `readKnowledgeBase(path, anchor?, offset?, limit?)` | Read one cited section, or a whole document with metadata, outline, outgoing links, "cited by" and its typed relations. |
 | `getRelatedKnowledge(entity, relation?, direction?, type?, depth?)` | The documents related to one document through the relations declared in front matter, outgoing and incoming. `entity` is a path, an `id` or a name. Filters: one relation name, one direction, the type of the related documents. `depth` (1 to 3) follows the relations further. |
 
@@ -54,6 +54,9 @@ relations:                           # relation name -> one target or a list
 - A target that matches no document is listed as unresolved; it is never an error.
 - `getRelatedKnowledge("Loans")` lists what the loan lifecycle depends on and what depends on,
   explains or decides it. `getKnowledgeBaseOverview(type="Guide")` lists all guides.
+- `searchKnowledgeBase("grace period", relatedTo="Loans")` searches only the loan lifecycle and the
+  documents related to it, and says how many documents that was. An unknown `relatedTo` returns no
+  results and says so; it never falls back to searching everything.
 - MCP clients that cache the tool list need a reconnect to see `getRelatedKnowledge`.
 
 **MCP resources and prompts**
@@ -85,7 +88,9 @@ KNOWLEDGE_REPOSITORIES_0_NAME=handbook KNOWLEDGE_REPOSITORIES_0_PATH=/path/to/ha
 
 To run it as a long-lived HTTP server (MCP at `http://localhost:8091/mcp`, REST at `/api/kb`), use
 the `local` profile: `./gradlew bootRun --args='--spring.profiles.active=local'`, or Docker Compose
-from the repository root.
+from the repository root. The REST API serves kb-explorer: document list, content, sections,
+links, and `GET /api/kb/documents/relations?path=` for a document's names and typed relations (see
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
 
 ### Register it with an MCP client
 

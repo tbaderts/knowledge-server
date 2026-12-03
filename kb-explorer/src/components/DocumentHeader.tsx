@@ -1,4 +1,6 @@
+import { useQuery } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
+import { relationsQuery } from '../services/queries';
 import type { DocMeta } from '../types';
 import { documentHeader } from '../okf/header';
 import { StalePill, StatusPill, TrustBadgePill, TypePill } from './Badges';
@@ -8,10 +10,25 @@ interface DocumentHeaderProps {
   onSelectDoc: (path: string) => void;
 }
 
-/** OKF metadata above a document's body; nothing for documents without front matter. */
+/**
+ * OKF metadata above a document's body. A document without an OKF type has no such block; if it
+ * still has other names, only those are shown.
+ */
 export default function DocumentHeader({ doc, onSelectDoc }: DocumentHeaderProps) {
   const header = documentHeader(doc);
-  if (!header) return null;
+  // The same query as the relations panel, so the two share one request
+  const { data: relations } = useQuery({ ...relationsQuery(doc?.path ?? ''), enabled: !!doc });
+  const names = relations?.names ?? [];
+  const alsoKnownAs = names.length > 0 && (
+    <div className="mb-2">
+      <span className="text-muted">Also known as:</span> <span className="text-strong">{names.join(', ')}</span>
+    </div>
+  );
+  if (!header) {
+    return alsoKnownAs ? (
+      <div className="mb-6 rounded-md border border-border bg-surface px-4 pt-4 pb-2 text-sm">{alsoKnownAs}</div>
+    ) : null;
+  }
 
   const link = (path: string, label: string) => (
     <button onClick={() => onSelectDoc(path)} className="text-accent hover:text-accent-hover hover:underline">
@@ -33,6 +50,7 @@ export default function DocumentHeader({ doc, onSelectDoc }: DocumentHeaderProps
         {header.version && <span className="text-xs text-muted">v{header.version}</span>}
         {header.updated && <span className="text-xs text-muted">updated {header.updated.slice(0, 10)}</span>}
       </div>
+      {alsoKnownAs}
       {header.description && <p className="mb-2 text-text">{header.description}</p>}
       {header.keys.length > 0 && (
         <dl className="flex flex-wrap gap-x-4 gap-y-1 mb-2">

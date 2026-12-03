@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -34,11 +35,13 @@ import org.apache.lucene.search.KnnFloatVectorQuery;
 import org.apache.lucene.search.MatchAllDocsQuery;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.ScoreDoc;
+import org.apache.lucene.search.TermInSetQuery;
 import org.apache.lucene.search.TermQuery;
 import org.apache.lucene.search.TopDocs;
 import org.apache.lucene.search.similarities.BM25Similarity;
 import org.apache.lucene.store.ByteBuffersDirectory;
 import org.apache.lucene.store.Directory;
+import org.apache.lucene.util.BytesRef;
 import org.apache.lucene.util.QueryBuilder;
 import io.kbserver.docs.ConceptLinks;
 import io.kbserver.docs.ConceptRelations;
@@ -74,6 +77,7 @@ import lombok.extern.slf4j.Slf4j;
 public class KnowledgeIndexService {
 
     private static final int RRF_K = 60;
+    private static final String FIELD_PATH = "path";
     private static final String FIELD_BODY = "body";
     private static final String FIELD_TITLE = "title";
     private static final String FIELD_VECTOR = "vector";
@@ -225,12 +229,24 @@ public class KnowledgeIndexService {
 
     public SearchResponse search(String query, int topK, String category, String status,
                                  String type, String tag, String repository, SearchMode mode) {
+        return search(query, topK, category, status, type, tag, repository, null, mode);
+    }
+
+    /**
+     * Searches like {@link #search(String, int, String, String, String, String, String, SearchMode)},
+     * and only in the documents with the given portable paths when {@code paths} is not null. The
+     * restriction is part of both retrievers' queries, so the hits are the best sections of those
+     * documents, not the survivors of a search over everything. An empty collection matches nothing.
+     */
+    public SearchResponse search(String query, int topK, String category, String status,
+                                 String type, String tag, String repository,
+                                 Collection<String> paths, SearchMode mode) {
         Snapshot snap = snapshot;
         if (snap == null) {
             return new SearchResponse(List.of(), 0, false);
         }
         int candidates = Math.max(50, topK * 10);
-        Query filter = buildFilter(category, status, type, tag, repository);
+        Query filter = buildFilter(category, status, type, tag, repository, paths);
 
         List<ScoreDoc> keywordDocs = mode == SearchMode.SEMANTIC
                 ? List.of() : searchBm25(snap.searcher(), query, filter, candidates);
@@ -322,7 +338,8 @@ public class KnowledgeIndexService {
         }
     }
 
-    private static Query buildFilter(String category, String status, String type, String tag, String repository) {
+    private static Query buildFilter(String category, String status, String type, String tag, String repository,
+                                     Collection<String> paths) {
         BooleanQuery.Builder builder = new BooleanQuery.Builder();
         boolean any = false;
         any |= addFilter(builder, FIELD_CATEGORY_FILTER, category);
@@ -336,6 +353,11 @@ public class KnowledgeIndexService {
         any |= addFilter(builder, FIELD_TYPE_FILTER, type);
         any |= addFilter(builder, FIELD_TAG_FILTER, tag);
         any |= addFilter(builder, FIELD_REPOSITORY_FILTER, repository);
+        if (paths != null) {
+            builder.add(new TermInSetQuery(FIELD_PATH, paths.stream().map(BytesRef::new).toList()),
+                    BooleanClause.Occur.FILTER);
+            any = true;
+        }
         return any ? builder.build() : null;
     }
 
@@ -349,7 +371,7 @@ public class KnowledgeIndexService {
 
     private static Document toLuceneDoc(SectionChunk chunk, float[] vector) {
         Document doc = new Document();
-        doc.add(new StringField("path", chunk.path(), Field.Store.YES));
+        doc.add(new StringField(FIELD_PATH, chunk.path(), Field.Store.YES));
         doc.add(new StringField(FIELD_REPOSITORY_FILTER, chunk.repository().toLowerCase(Locale.ROOT), Field.Store.NO));
         doc.add(new StoredField("anchor", chunk.anchor()));
         doc.add(new StoredField("breadcrumb", chunk.breadcrumb()));
@@ -386,7 +408,7 @@ public class KnowledgeIndexService {
     }
 
     private static SearchHit toHit(Document doc, Fused fused) {
-        String path = doc.get("path");
+        String path = doc.get(FIELD_PATH);
         String anchor = doc.get("anchor");
         String citation = anchor == null || anchor.isEmpty() ? path : path + "#" + anchor;
         return new SearchHit(

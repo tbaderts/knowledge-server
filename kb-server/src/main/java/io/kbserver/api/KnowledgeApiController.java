@@ -3,6 +3,7 @@ package io.kbserver.api;
 import java.util.List;
 
 import io.kbserver.docs.ConceptLinks;
+import io.kbserver.docs.ConceptRelations;
 import io.kbserver.docs.ConceptLinks.Link;
 import io.kbserver.docs.DocumentRepository;
 import io.kbserver.docs.DocumentRepository.DocContent;
@@ -52,15 +53,18 @@ public class KnowledgeApiController {
     private final MarkdownParser markdownParser;
     private final KnowledgeIndexService index;
     private final ConceptLinks conceptLinks;
+    private final ConceptRelations conceptRelations;
 
     public KnowledgeApiController(DocumentRepository documentRepository,
                                   MarkdownParser markdownParser,
                                   KnowledgeIndexService index,
-                                  ConceptLinks conceptLinks) {
+                                  ConceptLinks conceptLinks,
+                                  ConceptRelations conceptRelations) {
         this.documentRepository = documentRepository;
         this.markdownParser = markdownParser;
         this.index = index;
         this.conceptLinks = conceptLinks;
+        this.conceptRelations = conceptRelations;
     }
 
     /** The configured knowledge repositories, available or not; host paths are not exposed. */
@@ -79,6 +83,28 @@ public class KnowledgeApiController {
     public ResponseEntity<LinksResponse> links(@RequestParam String path) {
         log.info("[API] GET /api/kb/documents/links?path={}", path);
         return ResponseEntity.ok(new LinksResponse(conceptLinks.outgoing(path), conceptLinks.backlinks(path)));
+    }
+
+    /**
+     * The names of a document, the typed relations it declares (an unresolved target has no
+     * {@code target}, only its text) and the relations other documents declare to it; empty lists
+     * for unknown paths.
+     */
+    @GetMapping("/documents/relations")
+    public ResponseEntity<RelationsResponse> relations(@RequestParam String path) {
+        log.info("[API] GET /api/kb/documents/relations?path={}", path);
+        List<String> names = conceptRelations.entity(path).map(ConceptRelations.Entity::names).orElse(List.of());
+        List<OutgoingRelation> outgoing = conceptRelations.outgoing(path).stream()
+                .map(r -> new OutgoingRelation(r.name(), r.target(), titleOf(r.target()), r.targetText()))
+                .toList();
+        List<IncomingRelation> incoming = conceptRelations.incoming(path).stream()
+                .map(r -> new IncomingRelation(r.name(), r.source(), titleOf(r.source())))
+                .toList();
+        return ResponseEntity.ok(new RelationsResponse(names, outgoing, incoming));
+    }
+
+    private String titleOf(String path) {
+        return path == null ? null : conceptRelations.entity(path).map(ConceptRelations.Entity::title).orElse(null);
     }
 
     @GetMapping("/documents")
@@ -230,4 +256,9 @@ public class KnowledgeApiController {
                             double hybridScore, String snippet, String matchType, String repository) {}
     public record HealthResponse(String status, int documentCount) {}
     public record LinksResponse(List<Link> outgoing, List<String> backlinks) {}
+    public record RelationsResponse(List<String> names, List<OutgoingRelation> outgoing,
+                                    List<IncomingRelation> incoming) {}
+    /** {@code target} and {@code title} are null when {@code targetText} matched no document. */
+    public record OutgoingRelation(String relation, String target, String title, String targetText) {}
+    public record IncomingRelation(String relation, String source, String title) {}
 }

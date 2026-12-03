@@ -134,7 +134,7 @@ a chunk with no address is a dead end; a cited section is a navigable node.
 | Tool | When the agent calls it | Returns |
 |---|---|---|
 | `getKnowledgeBaseOverview(repository?, category?, detailed?, type?)` | Once, at the start of a session, for orientation; again with a filter and `detailed=true` to look closer at one area. | Index stats and the repositories (unavailable ones marked). By default it is compact: each repository's categories with counts, then one line per document, grouped by folder, with title, path, type/status/trust and a STALE marker. `detailed=true` adds tags, version, a one-line summary and the H2 section anchors. Filters: `repository`, `category` (top-level folder) and `type` (document type). An unknown repository, category or type gives a short answer that lists the known ones. The compact default keeps a knowledge base of a few hundred documents within MCP clients' tool-output limits. |
-| `searchKnowledgeBase(query, topK?, category?, status?, type?, tag?, repository?)` | For any "where do the docs say…" question. | Markdown list of the top section hits, each labelled `[repository]` with its `path#anchor` citation, breadcrumb, line range, facets and a ~400-char excerpt. Hybrid by default; states its mode and how many further matches exist. An unknown repository gives an empty result that lists the known ones. |
+| `searchKnowledgeBase(query, topK?, category?, status?, type?, tag?, repository?, relatedTo?, relatedDepth?)` | For any "where do the docs say…" question; with `relatedTo`, for "what do the documents around X say about…". | Markdown list of the top section hits, each labelled `[repository]` with its `path#anchor` citation, breadcrumb, line range, facets and a ~400-char excerpt. Hybrid by default; states its mode and how many further matches exist. An unknown repository gives an empty result that lists the known ones. `relatedTo` (a path, an `id` or a name) limits the search to that document and the documents related to it; the answer then states the scope. An unknown or ambiguous `relatedTo` gives no results and says why. |
 | `readKnowledgeBase(path, anchor?, offset?, limit?)` | To read a cited section (or a whole doc) in full before relying on it. | The exact section text with its line range, **or** the whole document with its metadata, repository, names, links, typed relations and section outline; `offset`/`limit` paginate long docs by character. |
 | `getRelatedKnowledge(entity, relation?, direction?, type?, depth?)` | For "what does this depend on", "what applies to this", "which guides cover this": questions that follow a relationship instead of matching text. | The documents related to `entity` (a path, a front matter `id` or a name), grouped by direction (outgoing, incoming) and relation name, each with its path, title, type and status. `depth` (default 1, maximum 3) follows the relations further and states the distance. Unresolved targets are listed as such. An unknown entity is a tool error; a name shared by several documents lists the candidates. |
 
@@ -181,6 +181,11 @@ relations:
 
 `aliases` keeps its meaning (former ids of a moved document); `names` are the other names of the
 thing a document describes.
+
+**Search within a neighbourhood.** `searchKnowledgeBase(query, relatedTo=…)` resolves the entity
+like `getRelatedKnowledge` does, collects its own document and the documents reached over relations
+in either direction (up to `relatedDepth` steps, each direction walked on its own), and searches
+only those. Relation names are not interpreted and do not affect the ranking.
 
 ### Beyond tools: resources and prompts
 
@@ -261,6 +266,10 @@ Why **Reciprocal Rank Fusion** rather than a weighted score sum: BM25 scores (un
 similarities (0–1) are not comparable, and any weighting is arbitrary. RRF fuses by **rank**, so
 only ordering matters — robust to outliers, nothing to tune. Each retriever contributes
 `candidates = max(50, topK×10)` results before fusion, so the fused list has depth to work with.
+
+A `relatedTo` scope is one more filter (the set of document paths) inside both retrievers, so
+`topK` is filled with the best sections of the scope even when sections elsewhere would rank
+higher; it is not a clean-up after an unrestricted search.
 
 BM25 statistics (IDF) are computed over all repositories together. Use the `repository` filter for
 a focused search in one of them.
@@ -371,6 +380,7 @@ then `_1_`, and so on.
 | `GET /repositories` | `[{name, available, documentCount}]` (no host paths) |
 | `GET /documents?repository=` | Document metadata, optionally of one repository |
 | `GET /documents/read?path=` · `/documents/sections?path=` · `/documents/links?path=` | Content, section outline, links and backlinks |
+| `GET /documents/relations?path=` | `{names, outgoing: [{relation, target, title, targetText}], incoming: [{relation, source, title}]}`: the document's names, the typed relations it declares and those declared to it, one step. An unresolved target has `target` and `title` null. Empty lists for an unknown path |
 | `GET /search/{keyword,semantic,hybrid}?query=&repository=` | Hits, each with its `repository` |
 | `GET /health` | Status and document count |
 

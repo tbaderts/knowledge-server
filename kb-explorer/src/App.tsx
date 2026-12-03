@@ -8,6 +8,7 @@ import DocumentViewer from './components/DocumentViewer';
 import TableOfContents from './components/TableOfContents';
 import SearchResults from './components/SearchResults';
 import LinksPanel from './components/LinksPanel';
+import RelationsPanel from './components/RelationsPanel';
 import { kbApi } from './services/api';
 import type { SearchFilters } from './okf/search';
 import { docFromLocation, locationForDoc } from './okf/links';
@@ -162,6 +163,7 @@ function App({ queryClient }: { queryClient?: QueryClient }) {
           {selectedDoc && !showingResults && (
             <aside className="w-64 shrink-0 overflow-y-auto border-l border-border bg-surface" aria-label="On this page">
               <TableOfContents documentPath={selectedDoc} />
+              <RelationsPanel documentPath={selectedDoc} onSelectDoc={handleSelectDoc} />
               <LinksPanel documentPath={selectedDoc} onSelectDoc={handleSelectDoc} />
             </aside>
           )}

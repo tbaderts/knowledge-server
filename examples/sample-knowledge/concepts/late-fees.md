@@ -5,6 +5,10 @@ description: "How fines accrue on overdue loans, the grace period, caps and the 
 tags: [fees, fines, overdue]
 status: stable
 version: "1.1"
+id: late-fees
+names: [Fines]
+relations:
+  dependsOn: [loan-lifecycle]
 ---
 # Late Fees
 

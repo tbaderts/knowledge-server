@@ -46,7 +46,7 @@ flowchart TB
         direction TB
         MCP["MCP layer (Spring AI)<br/>tools · resources · prompts"]
         API["KnowledgeApiController<br/>/api/kb"]
-        KBT["KnowledgeBaseTools<br/>search · read · overview"]
+        KBT["KnowledgeBaseTools · RelatedKnowledgeTool<br/>search · read · overview · related"]
         Index["KnowledgeIndexService<br/>Lucene BM25 + HNSW + RRF"]
         Embed["EmbeddingService<br/>prefixes + content-hash cache"]
         Repo["DocumentRepository<br/>+ MarkdownParser / Chunker"]
@@ -129,13 +129,14 @@ link:
 This is why the server returns **section hits with citations**, not anonymous token-window chunks:
 a chunk with no address is a dead end; a cited section is a navigable node.
 
-### The three knowledge tools
+### The knowledge tools
 
 | Tool | When the agent calls it | Returns |
 |---|---|---|
-| `getKnowledgeBaseOverview(repository?, category?, detailed?)` | Once, at the start of a session, for orientation; again with a filter and `detailed=true` to look closer at one area. | Index stats and the repositories (unavailable ones marked). By default it is compact: each repository's categories with counts, then one line per document, grouped by folder, with title, path, type/status/trust and a STALE marker. `detailed=true` adds tags, version, a one-line summary and the H2 section anchors. Filters: `repository` and `category` (top-level folder). An unknown repository or category gives a short answer that lists the known ones. The compact default keeps a knowledge base of a few hundred documents within MCP clients' tool-output limits. |
+| `getKnowledgeBaseOverview(repository?, category?, detailed?, type?)` | Once, at the start of a session, for orientation; again with a filter and `detailed=true` to look closer at one area. | Index stats and the repositories (unavailable ones marked). By default it is compact: each repository's categories with counts, then one line per document, grouped by folder, with title, path, type/status/trust and a STALE marker. `detailed=true` adds tags, version, a one-line summary and the H2 section anchors. Filters: `repository`, `category` (top-level folder) and `type` (document type). An unknown repository, category or type gives a short answer that lists the known ones. The compact default keeps a knowledge base of a few hundred documents within MCP clients' tool-output limits. |
 | `searchKnowledgeBase(query, topK?, category?, status?, type?, tag?, repository?)` | For any "where do the docs say…" question. | Markdown list of the top section hits, each labelled `[repository]` with its `path#anchor` citation, breadcrumb, line range, facets and a ~400-char excerpt. Hybrid by default; states its mode and how many further matches exist. An unknown repository gives an empty result that lists the known ones. |
-| `readKnowledgeBase(path, anchor?, offset?, limit?)` | To read a cited section (or a whole doc) in full before relying on it. | The exact section text with its line range, **or** the whole document with its metadata, repository, links and section outline; `offset`/`limit` paginate long docs by character. |
+| `readKnowledgeBase(path, anchor?, offset?, limit?)` | To read a cited section (or a whole doc) in full before relying on it. | The exact section text with its line range, **or** the whole document with its metadata, repository, names, links, typed relations and section outline; `offset`/`limit` paginate long docs by character. |
+| `getRelatedKnowledge(entity, relation?, direction?, type?, depth?)` | For "what does this depend on", "what applies to this", "which guides cover this": questions that follow a relationship instead of matching text. | The documents related to `entity` (a path, a front matter `id` or a name), grouped by direction (outgoing, incoming) and relation name, each with its path, title, type and status. `depth` (default 1, maximum 3) follows the relations further and states the distance. Unresolved targets are listed as such. An unknown entity is a tool error; a name shared by several documents lists the candidates. |
 
 Design choices that matter for agents:
 
@@ -149,6 +150,37 @@ Design choices that matter for agents:
   `getKnowledgeBaseOverview()`.
 - **Honest mode reporting.** Each search says whether it ran *hybrid* or *BM25-only*, so the agent
   (and the human reading the trace) knows what produced the ranking.
+
+### Relations between documents
+
+Search finds text that resembles a question. It cannot follow a relationship. For that, documents
+declare typed relations in their front matter, and `ConceptRelations` holds them as a graph:
+
+```yaml
+id: loan-lifecycle
+names: [Loans, Borrowing]
+relations:
+  dependsOn: [catalogue, membership]
+```
+
+- **The documents stay the source of truth.** The graph is built in memory from the front matter,
+  on first use after each index build. There is no graph store and nothing is written.
+- **The vocabulary belongs to the repositories.** Relation names and document types are free text;
+  the server interprets none of them and derives no inverse or transitive relations.
+- **A target is a path, an `id` or a name.** Paths are tried first (`<repository>/<path>`,
+  `/<path from the repository root>`, or relative to the declaring document), then ids, then
+  `names`; ids and names ignore case. If an id or name exists in several repositories, the
+  declaring document's own repository wins; if it is still ambiguous, the target stays unresolved.
+  Targets are matched against the known documents only, so a target cannot reach outside the
+  repositories.
+- **Unresolved targets are kept and marked**, like broken links. A `relations` value that is not a
+  mapping is ignored and the document is served as usual.
+- **Walks go one direction at a time**, breadth first, up to three steps. A document is listed at
+  its shortest distance, once per relation name that reaches it there, and the start document is
+  never listed, so cycles end.
+
+`aliases` keeps its meaning (former ids of a moved document); `names` are the other names of the
+thing a document describes.
 
 ### Beyond tools: resources and prompts
 
@@ -266,7 +298,7 @@ flowchart LR
     KbMcpFeaturesConfig -->|resources| RES
     KbMcpFeaturesConfig -->|prompts| PR
 
-    TCP --> ToolMethods["@Tool methods:<br/>searchKnowledgeBase · readKnowledgeBase<br/>getKnowledgeBaseOverview · ping"]
+    TCP --> ToolMethods["@Tool methods:<br/>searchKnowledgeBase · readKnowledgeBase<br/>getKnowledgeBaseOverview · getRelatedKnowledge · ping"]
 ```
 
 - Tools are plain methods annotated `@Tool` on Spring `@Component`s, collected by
@@ -352,6 +384,8 @@ An unknown `repository` is a `400` with an RFC 7807 `application/problem+json` b
   re-index it — there is no file watcher; restart to pick up changes. (`rebuild()` exists and is
   concurrency-safe, but nothing triggers it after startup.)
 - **MCP resources are also a startup snapshot**, enumerated once.
+- **The link graph and the relation graph follow the index:** each index build drops them, and they
+  are rebuilt from the documents on first use.
 - **No auth / multi-tenant model.** It is a developer tool; it trusts its local environment and
   should not be exposed publicly.
 
@@ -386,9 +420,9 @@ eval and move the floors — up on improvement, never silently down.
 | Package | Responsibility |
 |---|---|
 | `io.kbserver` | Spring Boot entry point, OTLP log wiring. |
-| `io.kbserver.kb` | The 3 knowledge tools (`KnowledgeBaseTools`); tool registration (`McpToolsConfig`); MCP resources + prompts (`KbMcpFeaturesConfig`). |
+| `io.kbserver.kb` | The knowledge tools (`KnowledgeBaseTools`, `RelatedKnowledgeTool`); tool registration (`McpToolsConfig`); MCP resources + prompts (`KbMcpFeaturesConfig`). |
 | `io.kbserver.index` | Lucene index + hybrid search + RRF (`KnowledgeIndexService`), chunking (`SectionChunker`, `SectionChunk`), embeddings (`EmbeddingService`), config (`KnowledgeIndexProperties`). |
-| `io.kbserver.docs` | Repositories (`RepositoryProperties`, `KnowledgeRepository`), document discovery & I/O (`DocumentRepository`), markdown parsing (`MarkdownParser`), anchors (`MarkdownAnchors`), front matter and links. |
+| `io.kbserver.docs` | Repositories (`RepositoryProperties`, `KnowledgeRepository`), document discovery & I/O (`DocumentRepository`), markdown parsing (`MarkdownParser`), anchors (`MarkdownAnchors`), front matter, links (`ConceptLinks`) and typed relations (`ConceptRelations`). |
 | `io.kbserver.api` | REST API for `kb-explorer` (`local` and `dev` profiles). |
 | `io.kbserver.tools` | `HealthTools` (`ping`). |
 

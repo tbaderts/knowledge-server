@@ -5,6 +5,7 @@ description: "Items and copies: how titles are described, identified by ISBN or 
 tags: [catalogue, items, copies, isbn]
 status: stable
 version: "1.0"
+id: catalogue
 ---
 # Catalogue
 

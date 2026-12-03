@@ -68,6 +68,18 @@ Documents are markdown. Optional [Open Knowledge Format](https://github.com/Goog
 front matter (type, title, description, tags, status, `verified`, `stale_after`, `aliases`) adds
 filters, trust tiers, staleness and moved-document lookup. `index.md` and `log.md` are navigation.
 
+Documents can also say how they relate to each other. `relations` maps a relation name to its
+targets, and a target is a document path, a front matter `id` or one of a document's `names`:
+
+```yaml
+id: loan-lifecycle
+names: [Loans, Borrowing]
+relations:
+  dependsOn: [catalogue, membership]
+```
+
+The relation names and document types are yours to choose; the server gives none of them a meaning.
+
 ## MCP clients
 
 **Claude Code** (`.mcp.json`):
@@ -82,9 +94,10 @@ filters, trust tiers, staleness and moved-document lookup. `index.md` and `log.m
 
 To let the client start the server itself over stdio, see [kb-server/README.md](kb-server/README.md).
 
-The tools are `getKnowledgeBaseOverview` (compact by default, with optional `repository` and
-`category` filters and a `detailed` flag), `searchKnowledgeBase` (with an optional `repository`
-filter) and `readKnowledgeBase`. Every document is also an MCP resource (`kb://<repository>/<path>`),
+The tools are `getKnowledgeBaseOverview` (compact by default, with optional `repository`,
+`category` and `type` filters and a `detailed` flag), `searchKnowledgeBase` (with an optional
+`repository` filter), `readKnowledgeBase` and `getRelatedKnowledge` (the documents related to one
+document through its `relations`, in both directions). Every document is also an MCP resource (`kb://<repository>/<path>`),
 and two prompts, `implement-from-spec` and `validate-against-spec`, support spec-driven work. How
 it works: [kb-server/docs/ARCHITECTURE.md](kb-server/docs/ARCHITECTURE.md).
 

@@ -5,6 +5,7 @@ description: "Membership tiers, their borrowing limits and how members register 
 tags: [membership, tiers, limits]
 status: draft
 version: "0.9"
+id: membership
 ---
 # Membership
 

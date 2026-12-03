@@ -9,6 +9,8 @@ import java.util.Map;
 
 import io.kbserver.docs.ConceptLinks;
 import io.kbserver.docs.ConceptLinks.Link;
+import io.kbserver.docs.ConceptRelations;
+import io.kbserver.docs.ConceptRelations.Relation;
 import io.kbserver.docs.DocumentRepository;
 import io.kbserver.docs.DocumentRepository.DocMeta;
 import io.kbserver.docs.MarkdownAnchors;
@@ -55,15 +57,18 @@ public class KnowledgeBaseTools {
     private final DocumentRepository documentRepository;
     private final MarkdownParser markdownParser;
     private final ConceptLinks conceptLinks;
+    private final ConceptRelations conceptRelations;
 
     public KnowledgeBaseTools(KnowledgeIndexService index,
                               DocumentRepository documentRepository,
                               MarkdownParser markdownParser,
-                              ConceptLinks conceptLinks) {
+                              ConceptLinks conceptLinks,
+                              ConceptRelations conceptRelations) {
         this.index = index;
         this.documentRepository = documentRepository;
         this.markdownParser = markdownParser;
         this.conceptLinks = conceptLinks;
+        this.conceptRelations = conceptRelations;
     }
 
     // ------------------------------------------------------------------
@@ -163,7 +168,8 @@ public class KnowledgeBaseTools {
             'anchor' (optional) selects one section by its anchor from a citation 'path#anchor' \
             (a section title also works). Without an anchor the whole document is returned: \
             first its metadata (type, status, trust tier, tags, description), then the body with its \
-            section outline, then its outgoing links and the documents that cite it. \
+            section outline, then its outgoing links and the documents that cite it, and, when the \
+            document declares or receives typed relations, those relations (see getRelatedKnowledge). \
             Use offset/limit (characters of the body) to paginate very long documents.""")
     public String readKnowledgeBase(String path, String anchor, Integer offset, Integer limit) {
         log.info("[MCP] readKnowledgeBase path={} anchor={} offset={} limit={}", path, anchor, offset, limit);
@@ -246,11 +252,14 @@ public class KnowledgeBaseTools {
             md.append(metadataHeader(okf));
             documentRepository.repositoryOf(path)
                     .ifPresent(r -> md.append("**Repository:** ").append(r).append("\n\n"));
+            conceptRelations.entity(path).filter(e -> !e.names().isEmpty())
+                    .ifPresent(e -> md.append("**Names:** ").append(String.join(", ", e.names())).append("\n\n"));
         }
         md.append(slice);
 
         if (from == 0 && to == length) {
             md.append(linksSection(path));
+            md.append(relationsSection(path));
             List<DocSection> sections = markdownParser.extractSections(body);
             List<String> anchors = MarkdownAnchors.assignAnchors(sections);
             if (!sections.isEmpty()) {
@@ -276,8 +285,8 @@ public class KnowledgeBaseTools {
             Get an index of the knowledge repositories (unavailable ones are marked). By default it is compact: \
             for each repository its categories (top-level folders, with document counts) and one line per \
             concept with its title, path, type, status and trust tier. Navigation files (index.md, log.md) \
-            are left out. Optional filters: repository (one repository by name) and category (one top-level \
-            folder, e.g. 'architecture'). detailed=true adds each concept's tags, staleness, version, \
+            are left out. Optional filters: repository (one repository by name), category (one top-level \
+            folder, e.g. 'architecture') and type (one document type, e.g. 'Guide'). detailed=true adds each concept's tags, staleness, version, \
             a one-line description and its top-level sections with anchors; on a large knowledge base, \
             combine it with a repository or category filter. Call this once at the start of a session \
             for orientation, then use searchKnowledgeBase for questions and readKnowledgeBase to read \
@@ -288,8 +297,12 @@ public class KnowledgeBaseTools {
             @ToolParam(required = false, description = "Limit the overview to one category (top-level folder of a repository)")
             String category,
             @ToolParam(required = false, description = "true adds descriptions, tags and section anchors per concept (default false)")
-            Boolean detailed) {
-        log.info("[MCP] getKnowledgeBaseOverview repository={} category={} detailed={}", repository, category, detailed);
+            Boolean detailed,
+            @ToolParam(required = false, description = "Limit the overview to documents of one type (front matter 'type', case-insensitive)")
+            String type) {
+        log.info("[MCP] getKnowledgeBaseOverview repository={} category={} detailed={} type={}",
+                repository, category, detailed, type);
+        String kind = StringUtils.hasText(type) ? type.trim() : null;
         String repo = StringUtils.hasText(repository) ? repository.trim() : null;
         String cat = StringUtils.hasText(category) ? category.trim() : null;
         boolean full = Boolean.TRUE.equals(detailed);
@@ -308,18 +321,28 @@ public class KnowledgeBaseTools {
                 .filter(DocMeta::concept)
                 .filter(d -> repo == null || repo.equals(d.repository()))
                 .toList();
-        List<DocMeta> docs = cat == null ? concepts
+        List<DocMeta> inCategory = cat == null ? concepts
                 : concepts.stream().filter(d -> cat.equalsIgnoreCase(d.category())).toList();
-        if (cat != null && docs.isEmpty()) {
+        if (cat != null && inCategory.isEmpty()) {
             md.append("No documents in category '").append(cat).append("'. Categories: ")
               .append(String.join(", ", categoryCounts(concepts).keySet())).append("\n");
+            return md.toString();
+        }
+        List<DocMeta> docs = kind == null ? inCategory
+                : inCategory.stream().filter(d -> d.okf() != null && kind.equalsIgnoreCase(d.okf().type())).toList();
+        if (kind != null && docs.isEmpty()) {
+            md.append("No documents of type '").append(kind).append("'. Types: ")
+              .append(String.join(", ", inCategory.stream()
+                      .map(d -> d.okf() == null ? null : d.okf().type())
+                      .filter(java.util.Objects::nonNull).distinct().sorted().toList()))
+              .append("\n");
             return md.toString();
         }
         IndexStats stats = index.getStats();
         md.append("- Repositories: ").append(String.join(", ", documentRepository.getRepositories().stream()
                 .map(r -> r.available() ? r.name() : r.name() + " (unavailable)").toList())).append("\n");
         md.append("- Documents: ").append(docs.size());
-        if (repo != null || cat != null) md.append(" matching the filter; whole index:");
+        if (repo != null || cat != null || kind != null) md.append(" matching the filter; whole index:");
         md.append(" (").append(stats.totalBytes() / 1024).append(" KB, ")
           .append(stats.chunkCount()).append(" indexed sections)\n");
         md.append("- Search: ").append(stats.vectorSearchEnabled()
@@ -328,11 +351,12 @@ public class KnowledgeBaseTools {
         if (stats.lastIndexedIso() != null) {
             md.append("- Indexed at: ").append(stats.lastIndexedIso()).append("\n");
         }
-        if (repo != null || cat != null) {
+        if (repo != null || cat != null || kind != null) {
             md.append("- Filter: ");
             List<String> filters = new ArrayList<>();
             if (repo != null) filters.add("repository " + repo);
             if (cat != null) filters.add("category " + cat.toLowerCase(Locale.ROOT));
+            if (kind != null) filters.add("type " + kind);
             md.append(String.join(", ", filters)).append("\n");
         }
         md.append("\n");
@@ -346,7 +370,7 @@ public class KnowledgeBaseTools {
                 continue;
             }
             List<DocMeta> repoDocs = docs.stream().filter(d -> r.name().equals(d.repository())).toList();
-            if (cat != null && repoDocs.isEmpty()) {
+            if ((cat != null || kind != null) && repoDocs.isEmpty()) {
                 continue;
             }
             md.append("## Repository ").append(r.name()).append(" (").append(repoDocs.size()).append(" documents)\n\n");
@@ -366,9 +390,14 @@ public class KnowledgeBaseTools {
         return md.toString();
     }
 
+    /** The overview without a type filter. */
+    public String getKnowledgeBaseOverview(String repository, String category, Boolean detailed) {
+        return getKnowledgeBaseOverview(repository, category, detailed, null);
+    }
+
     /** The compact overview of every repository. */
     public String getKnowledgeBaseOverview() {
-        return getKnowledgeBaseOverview(null, null, null);
+        return getKnowledgeBaseOverview(null, null, null, null);
     }
 
     /** Categories (top-level folders) with their document counts, sorted by name; documents without one are left out. */
@@ -535,6 +564,29 @@ public class KnowledgeBaseTools {
                 md.append("- `").append(source).append("`\n");
             }
         }
+        return md.toString();
+    }
+
+    /** Typed relations of a document: the ones it declares (unresolved ones marked), then the ones pointing at it. */
+    private String relationsSection(String path) {
+        List<Relation> outgoing = conceptRelations.outgoing(path);
+        List<Relation> incoming = conceptRelations.incoming(path);
+        if (outgoing.isEmpty() && incoming.isEmpty()) {
+            return "";
+        }
+        StringBuilder md = new StringBuilder("\n\n---\n### Relations\n");
+        for (Relation relation : outgoing) {
+            md.append("- ").append(relation.name()).append(" → ");
+            if (relation.resolved()) {
+                md.append("`").append(relation.target()).append("`\n");
+            } else {
+                md.append(relation.targetText()).append(" (unresolved)\n");
+            }
+        }
+        for (Relation relation : incoming) {
+            md.append("- ").append(relation.name()).append(" ← `").append(relation.source()).append("`\n");
+        }
+        md.append("Use `getRelatedKnowledge(entity)` to filter them or to walk further.\n");
         return md.toString();
     }
 

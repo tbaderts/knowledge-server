@@ -5,6 +5,10 @@ description: "The states a loan moves through, from checkout to return, and the 
 tags: [loans, lifecycle, state-machine]
 status: stable
 version: "1.2"
+id: loan-lifecycle
+names: [Loans, Borrowing]
+relations:
+  dependsOn: [catalogue, membership]
 ---
 # Loan Lifecycle
 

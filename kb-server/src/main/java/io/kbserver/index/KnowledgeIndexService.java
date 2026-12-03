@@ -41,6 +41,7 @@ import org.apache.lucene.store.ByteBuffersDirectory;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.util.QueryBuilder;
 import io.kbserver.docs.ConceptLinks;
+import io.kbserver.docs.ConceptRelations;
 import io.kbserver.docs.DocumentFileUtils;
 import io.kbserver.docs.DocumentRepository;
 import io.kbserver.docs.OkfMetadata;
@@ -86,6 +87,7 @@ public class KnowledgeIndexService {
     private final SectionChunker sectionChunker;
     private final EmbeddingService embeddingService;
     private final ConceptLinks conceptLinks;
+    private final ConceptRelations conceptRelations;
     private final Analyzer analyzer = new EnglishAnalyzer();
 
     private volatile Snapshot snapshot;
@@ -98,11 +100,13 @@ public class KnowledgeIndexService {
     public KnowledgeIndexService(DocumentRepository documentRepository,
                                  SectionChunker sectionChunker,
                                  EmbeddingService embeddingService,
-                                 ConceptLinks conceptLinks) {
+                                 ConceptLinks conceptLinks,
+                                 ConceptRelations conceptRelations) {
         this.documentRepository = documentRepository;
         this.sectionChunker = sectionChunker;
         this.embeddingService = embeddingService;
         this.conceptLinks = conceptLinks;
+        this.conceptRelations = conceptRelations;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -118,6 +122,7 @@ public class KnowledgeIndexService {
     public synchronized IndexStats rebuild() {
         long startNanos = System.nanoTime();
         conceptLinks.invalidate();
+        conceptRelations.invalidate();
         // OKF reserved files (index.md, log.md) are navigation, not concepts: readable, not searchable
         List<Path> files = documentRepository.findAllDocFiles().stream()
                 .filter(f -> !DocumentFileUtils.isReserved(f))

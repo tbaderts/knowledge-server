@@ -5,6 +5,9 @@ description: "How members queue for items with no copy available, and how holds 
 tags: [reservations, holds, queue]
 status: stable
 version: "1.0"
+id: reservations
+relations:
+  dependsOn: [catalogue, membership]
 ---
 # Reservations
 

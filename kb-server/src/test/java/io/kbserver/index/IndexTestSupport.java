@@ -1,6 +1,7 @@
 package io.kbserver.index;
 
 import io.kbserver.docs.ConceptLinks;
+import io.kbserver.docs.ConceptRelations;
 import io.kbserver.docs.DocumentRepository;
 import io.kbserver.docs.MarkdownParser;
 import org.springframework.ai.embedding.EmbeddingModel;
@@ -46,7 +47,7 @@ public final class IndexTestSupport {
         DocumentRepository repository = new DocumentRepository(io.kbserver.docs.RepositoryProperties.of(docPaths), parser);
         KnowledgeIndexService index = new KnowledgeIndexService(
                 repository, new SectionChunker(parser, properties), disabledEmbeddings(properties),
-                new ConceptLinks(repository));
+                new ConceptLinks(repository), new ConceptRelations(repository));
         index.rebuild();
         return index;
     }

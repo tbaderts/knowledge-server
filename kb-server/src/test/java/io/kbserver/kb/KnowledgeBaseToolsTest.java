@@ -1,5 +1,6 @@
 package io.kbserver.kb;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -8,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import io.kbserver.docs.ConceptLinks;
+import io.kbserver.docs.ConceptRelations;
 import io.kbserver.docs.DocumentRepository;
 import io.kbserver.docs.MarkdownParser;
 import io.kbserver.docs.RepositoryProperties;
@@ -127,11 +129,12 @@ class KnowledgeBaseToolsTest {
         properties.getEmbeddings().setEnabled(false);
         properties.setMinSectionChars(40);
         ConceptLinks links = new ConceptLinks(repository);
+        ConceptRelations relations = new ConceptRelations(repository);
         KnowledgeIndexService index = new KnowledgeIndexService(repository,
                 new SectionChunker(parser, properties),
-                io.kbserver.index.IndexTestSupport.disabledEmbeddings(properties), links);
+                io.kbserver.index.IndexTestSupport.disabledEmbeddings(properties), links, relations);
         index.rebuild();
-        tools = new KnowledgeBaseTools(index, repository, parser, links);
+        tools = new KnowledgeBaseTools(index, repository, parser, links, relations);
         base = kb.getFileName().toString();
         docPath = base + "/lifecycle.md";
     }
@@ -414,11 +417,12 @@ class KnowledgeBaseToolsTest {
             properties.getEmbeddings().setEnabled(false);
             properties.setMinSectionChars(40);
             ConceptLinks links = new ConceptLinks(repository);
+            ConceptRelations relations = new ConceptRelations(repository);
             KnowledgeIndexService index = new KnowledgeIndexService(repository,
                     new SectionChunker(parser, properties),
-                    io.kbserver.index.IndexTestSupport.disabledEmbeddings(properties), links);
+                    io.kbserver.index.IndexTestSupport.disabledEmbeddings(properties), links, relations);
             index.rebuild();
-            multi = new KnowledgeBaseTools(index, repository, parser, links);
+            multi = new KnowledgeBaseTools(index, repository, parser, links, relations);
         }
 
         @Test
@@ -486,5 +490,302 @@ class KnowledgeBaseToolsTest {
             assertTrue(result.contains("Unknown repository 'gamma'. Known: alpha, beta, team-knowledge-base, ghost"), result);
             assertFalse(result.contains("gadgets.md"), result);
         }
+    }
+
+    /**
+     * Answers that must not change for documents without names and relations, and for an overview
+     * without a type filter: the expected texts were recorded before relations were added.
+     */
+    @Nested
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    class Unchanged {
+
+        KnowledgeBaseTools plain;
+
+        @BeforeAll
+        void setUp(@TempDir Path root) throws IOException {
+            Path dir = Files.createDirectories(root.resolve("plain"));
+            Files.createDirectories(dir.resolve("guides"));
+            Files.writeString(dir.resolve("guides/sorting.md"), """
+                    ---
+                    type: Guide
+                    title: "Sorting Gadgets"
+                    description: "How gadgets are sorted."
+                    tags: [gadgets]
+                    status: stable
+                    version: "1.0"
+                    ---
+                    # Sorting Gadgets
+
+                    Gadgets are sorted by colour, see [Gadget Sizes](../sizes.md).
+
+                    ## Steps
+
+                    Put every gadget in the tray that matches its colour, then weigh the trays.
+                    """);
+            Files.writeString(dir.resolve("sizes.md"), """
+                    ---
+                    type: Specification
+                    title: "Gadget Sizes"
+                    description: "The sizes gadgets come in."
+                    tags: [gadgets]
+                    status: draft
+                    ---
+                    # Gadget Sizes
+
+                    Gadgets come in small, medium and large.
+                    """);
+            plain = buildTools("plain=" + dir);
+        }
+
+        @Test
+        void readOfDocumentWithoutRelationsIsUnchanged() {
+            assertEquals(EXPECTED_READ, plain.readKnowledgeBase("plain/guides/sorting.md", null, null, null));
+        }
+
+        @Test
+        void overviewWithoutTypeIsUnchanged() {
+            assertEquals(EXPECTED_OVERVIEW, normalise(plain.getKnowledgeBaseOverview(null, null, null)));
+            assertEquals(EXPECTED_DETAILED, normalise(plain.getKnowledgeBaseOverview("plain", "guides", true)));
+        }
+
+        /** The index time and size differ from run to run and machine to machine. */
+        private static String normalise(String overview) {
+            return overview.replaceAll("- Indexed at: [^\n]*", "- Indexed at: <time>")
+                    .replaceAll("\\(\\d+ KB, ", "(<n> KB, ");
+        }
+
+        static final String EXPECTED_READ = """
+                ## `plain/guides/sorting.md`
+
+                **Type:** Guide · **Status:** stable · **Trust:** unverified · **Version:** 1.0 · **Tags:** gadgets
+
+                > How gadgets are sorted.
+
+                **Repository:** plain
+
+                # Sorting Gadgets
+
+                Gadgets are sorted by colour, see [Gadget Sizes](../sizes.md).
+
+                ## Steps
+
+                Put every gadget in the tray that matches its colour, then weigh the trays.
+
+
+                ---
+                ### Links
+                - `plain/sizes.md`
+
+
+                ---
+                **Section outline** (use `readKnowledgeBase(path, anchor)` to re-read one):
+                - `#sorting-gadgets` Sorting Gadgets (line 9)
+                  - `#steps` Steps (line 13)
+                """;
+
+        static final String EXPECTED_OVERVIEW = """
+                # Knowledge Base Overview
+
+                - Repositories: plain
+                - Documents: 2 (<n> KB, 5 indexed sections)
+                - Search: BM25 keyword (semantic embeddings unavailable)
+                - Indexed at: <time>
+
+                ## Repository plain (2 documents)
+
+                Categories: guides (1)
+
+                ### guides
+
+                - Sorting Gadgets — `plain/guides/sorting.md` · Guide · stable · unverified
+
+                ### (root)
+
+                - Gadget Sizes — `plain/sizes.md` · Specification · draft · unverified
+
+                _Compact view. For descriptions, tags and section anchors call again with detailed=true and a repository or category filter, or use searchKnowledgeBase._
+                """;
+
+        static final String EXPECTED_DETAILED = """
+                # Knowledge Base Overview
+
+                - Repositories: plain
+                - Documents: 1 matching the filter; whole index: (<n> KB, 5 indexed sections)
+                - Search: BM25 keyword (semantic embeddings unavailable)
+                - Indexed at: <time>
+                - Filter: repository plain, category guides
+
+                ## Repository plain (1 documents)
+
+                ### guides
+
+                #### Sorting Gadgets — `plain/guides/sorting.md`
+                _Guide · stable · unverified · v1.0 · guides · 0 KB_
+                Tags: gadgets
+                How gadgets are sorted.
+                Sections: `#steps`
+
+                """;
+    }
+
+    /** Names and typed relations from front matter, and the overview's type filter. */
+    @Nested
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    class Relations {
+
+        KnowledgeBaseTools rel;
+
+        @BeforeAll
+        void setUp(@TempDir Path root) throws IOException {
+            Path dir = Files.createDirectories(root.resolve("rel"));
+            Files.createDirectories(dir.resolve("things"));
+            Files.createDirectories(dir.resolve("guides"));
+            Files.writeString(dir.resolve("things/hub.md"), """
+                    ---
+                    type: Specification
+                    title: "Hub"
+                    description: "The thing in the middle."
+                    status: stable
+                    id: hub
+                    names: [Hub, Central]
+                    relations:
+                      dependsOn: [leaf, missing-thing]
+                    ---
+                    # Hub
+
+                    The hub connects every [leaf](leaf.md) to the others.
+
+                    ## Wiring
+
+                    Each leaf is wired to the hub with two strands of plorbwire, never more.
+                    """);
+            Files.writeString(dir.resolve("things/leaf.md"), """
+                    ---
+                    type: Specification
+                    title: "Leaf"
+                    status: stable
+                    id: leaf
+                    ---
+                    # Leaf
+
+                    A leaf hangs off the hub.
+                    """);
+            Files.writeString(dir.resolve("guides/using-hub.md"), """
+                    ---
+                    type: Guide
+                    title: "Using the Hub"
+                    status: stable
+                    relations:
+                      explains: [central]
+                    ---
+                    # Using the Hub
+
+                    Plug the leaf in, then wait for the light.
+                    """);
+            Files.writeString(dir.resolve("broken.md"), """
+                    ---
+                    type: Guide
+                    title: "Broken Relations"
+                    status: stable
+                    names: { not: a-list }
+                    relations: 42 strands
+                    ---
+                    # Broken Relations
+
+                    The flurbish valve is described here all the same.
+                    """);
+            rel = buildTools("rel=" + dir);
+        }
+
+        @Test
+        void wholeDocumentShowsNamesAndRelations() {
+            String result = rel.readKnowledgeBase("rel/things/hub.md", null, null, null);
+            assertTrue(result.contains("**Repository:** rel\n\n**Names:** Hub, Central\n\n# Hub"), result);
+            assertTrue(result.contains("""
+
+
+                    ---
+                    ### Relations
+                    - dependsOn → `rel/things/leaf.md`
+                    - dependsOn → missing-thing (unresolved)
+                    - explains ← `rel/guides/using-hub.md`
+                    Use `getRelatedKnowledge(entity)` to filter them or to walk further.
+                    """), result);
+            assertTrue(result.indexOf("### Links") < result.indexOf("### Relations")
+                    && result.indexOf("### Relations") < result.indexOf("**Section outline**"),
+                    "links, then relations, then the outline:\n" + result);
+
+            // incoming only, and found without the repository prefix
+            String leaf = rel.readKnowledgeBase("things/leaf.md", null, null, null);
+            assertTrue(leaf.contains("### Relations\n- dependsOn ← `rel/things/hub.md`\n"), leaf);
+            assertFalse(leaf.contains("**Names:**"), leaf);
+        }
+
+        @Test
+        void sectionAndPartialReadsCarryNoRelationsBlock() {
+            String section = rel.readKnowledgeBase("rel/things/hub.md", "wiring", null, null);
+            assertFalse(section.contains("### Relations") || section.contains("**Names:**"), section);
+            String firstPart = rel.readKnowledgeBase("rel/things/hub.md", null, 0, 20);
+            assertTrue(firstPart.contains("**Names:** Hub, Central"), firstPart);
+            assertFalse(firstPart.contains("### Relations"), firstPart);
+            String laterPart = rel.readKnowledgeBase("rel/things/hub.md", null, 20, 20);
+            assertFalse(laterPart.contains("**Names:**") || laterPart.contains("### Relations"), laterPart);
+        }
+
+        @Test
+        void documentWithMalformedRelationsIsStillServed() {
+            String read = rel.readKnowledgeBase("rel/broken.md", null, null, null);
+            assertTrue(read.contains("**Type:** Guide") && read.contains("The flurbish valve is described here"), read);
+            assertFalse(read.contains("### Relations") || read.contains("**Names:**"), read);
+            String found = rel.searchKnowledgeBase("flurbish valve", 5, null, null, null, null);
+            assertTrue(found.contains("`rel/broken.md"), found);
+        }
+
+        @Test
+        void overviewFiltersByType() {
+            String result = rel.getKnowledgeBaseOverview(null, null, null, "guide");
+            assertTrue(result.contains("`rel/guides/using-hub.md`") && result.contains("`rel/broken.md`"), result);
+            assertFalse(result.contains("hub.md` · Specification") || result.contains("leaf.md"), result);
+            assertTrue(result.contains("- Documents: 2 matching the filter; whole index:"), result);
+            assertTrue(result.contains("- Filter: type guide\n"), result);
+            assertTrue(result.contains("## Repository rel (2 documents)"), result);
+
+            String both = rel.getKnowledgeBaseOverview("rel", "guides", true, " Guide ");
+            assertTrue(both.contains("`rel/guides/using-hub.md`") && !both.contains("broken.md"), both);
+            assertTrue(both.contains("- Filter: repository rel, category guides, type Guide\n"), both);
+        }
+
+        @Test
+        void overviewWithUnknownTypeListsKnownTypes() {
+            String result = rel.getKnowledgeBaseOverview(null, null, null, "Runbook");
+            assertEquals("# Knowledge Base Overview\n\nNo documents of type 'Runbook'. Types: Guide, Specification\n", result);
+            String inCategory = rel.getKnowledgeBaseOverview(null, "things", null, "Guide");
+            assertTrue(inCategory.contains("No documents of type 'Guide'. Types: Specification\n"), inCategory);
+        }
+
+        @Test
+        void overviewWithBlankTypeIsTheUnfilteredOverview() {
+            String plain = rel.getKnowledgeBaseOverview(null, null, null).replaceAll("- Indexed at: [^\n]*", "");
+            String blank = rel.getKnowledgeBaseOverview(null, null, null, " ").replaceAll("- Indexed at: [^\n]*", "");
+            assertEquals(plain, blank);
+            assertFalse(plain.contains("- Filter:"), plain);
+        }
+    }
+
+    /** Tools over the given repositories ("name=dir" or a directory), BM25 only. */
+    static KnowledgeBaseTools buildTools(String... repositories) {
+        MarkdownParser parser = new MarkdownParser();
+        DocumentRepository repository = new DocumentRepository(RepositoryProperties.of(repositories), parser);
+        KnowledgeIndexProperties properties = new KnowledgeIndexProperties();
+        properties.getEmbeddings().setEnabled(false);
+        properties.setMinSectionChars(40);
+        ConceptLinks links = new ConceptLinks(repository);
+        ConceptRelations relations = new ConceptRelations(repository);
+        KnowledgeIndexService index = new KnowledgeIndexService(repository,
+                new SectionChunker(parser, properties),
+                io.kbserver.index.IndexTestSupport.disabledEmbeddings(properties), links, relations);
+        index.rebuild();
+        return new KnowledgeBaseTools(index, repository, parser, links, relations);
     }
 }

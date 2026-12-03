@@ -19,6 +19,9 @@ import org.junit.jupiter.api.Test;
  * kb-server and kb-explorer are general-purpose: no file in the repository may name the project
  * it was extracted from. The only allowed mention is the migration note in the root README (a line
  * containing "migrated from").
+ *
+ * <p>The top-level {@code specs} folder is not scanned: it holds the spec workflow (engine,
+ * templates, tickets), which is installed from another repository and names it.
  */
 class RepositoryNeutralityTest {
 
@@ -31,6 +34,9 @@ class RepositoryNeutralityTest {
 
     /** Local, gitignored configuration: it names whatever repository this machine serves. */
     private static final Set<String> LOCAL_FILES = Set.of(".env");
+
+    /** Top-level folder of the spec workflow: tooling, not part of kb-server or kb-explorer. */
+    private static final String SPEC_WORKFLOW_DIR = "specs";
 
     private static final Set<String> BINARY_EXTENSIONS = Set.of(
             ".jar", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff", ".woff2");
@@ -45,6 +51,7 @@ class RepositoryNeutralityTest {
             files.filter(Files::isRegularFile)
                     .filter(p -> !p.equals(self))
                     .filter(p -> !LOCAL_FILES.contains(root.relativize(p).toString()))
+                    .filter(p -> !root.relativize(p).startsWith(SPEC_WORKFLOW_DIR))
                     .filter(p -> root.relativize(p).getNameCount() == 1 || !inSkippedDir(root.relativize(p)))
                     .filter(p -> BINARY_EXTENSIONS.stream().noneMatch(p.getFileName().toString().toLowerCase()::endsWith))
                     .forEach(p -> scan(root, p, findings));

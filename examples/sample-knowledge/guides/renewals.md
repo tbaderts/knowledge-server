@@ -5,6 +5,9 @@ description: "Step-by-step guide for members and staff to extend the due date of
 tags: [loans, renewals, how-to]
 status: stable
 version: "1.0"
+relations:
+  explains: [loan-lifecycle]
+  constrainedBy: [Fines]
 ---
 # Renewing a Loan
 

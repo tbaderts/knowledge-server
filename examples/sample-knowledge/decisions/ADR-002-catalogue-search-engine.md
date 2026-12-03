@@ -5,6 +5,8 @@ description: "Catalogue search uses an embedded full-text index rather than a se
 tags: [adr, search, catalogue]
 status: stable
 version: "1.0"
+relations:
+  decides: [/concepts/catalogue.md]
 ---
 # ADR-002: Embedded full-text index for catalogue search
 

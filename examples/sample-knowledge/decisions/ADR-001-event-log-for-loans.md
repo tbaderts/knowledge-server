@@ -5,6 +5,8 @@ description: "Every loan state change is appended to an event log instead of upd
 tags: [adr, loans, audit, event-log]
 status: stable
 version: "1.0"
+relations:
+  decides: [loan-lifecycle]
 ---
 # ADR-001: Record loans in an append-only event log
 

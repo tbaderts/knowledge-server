@@ -7,6 +7,10 @@ import io.kbserver.api.KnowledgeApiController;
 import io.kbserver.api.KnowledgeApiController.RepositoryInfo;
 import io.kbserver.index.KnowledgeIndexService;
 import io.kbserver.kb.KnowledgeBaseTools;
+import io.kbserver.kb.RelatedKnowledgeTool;
+import java.util.Arrays;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.ToolCallbackProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -35,6 +39,12 @@ class KbServerApplicationTests {
 	@Autowired
 	KnowledgeIndexService index;
 
+	@Autowired
+	RelatedKnowledgeTool related;
+
+	@Autowired
+	ToolCallbackProvider toolCallbacks;
+
 	@Test
 	void contextLoads() {
 		// Context loads without exceptions — embeddings and the Ollama client are disabled
@@ -50,5 +60,30 @@ class KbServerApplicationTests {
 				.contains("[sample] `sample/concepts/late-fees.md");
 		assertThat(tools.getKnowledgeBaseOverview())
 				.contains("## Repository ghost — unavailable (path not found)");
+	}
+
+	@Test
+	void relationToolIsRegisteredAndAnswers() {
+		assertThat(Arrays.stream(toolCallbacks.getToolCallbacks()).map(ToolCallback::getToolDefinition))
+				.extracting(d -> d.name())
+				.contains("getRelatedKnowledge", "getKnowledgeBaseOverview", "searchKnowledgeBase", "readKnowledgeBase");
+		assertThat(Arrays.stream(toolCallbacks.getToolCallbacks()).map(ToolCallback::getToolDefinition)
+				.filter(d -> d.name().equals("getKnowledgeBaseOverview")).findFirst().orElseThrow().inputSchema())
+				.contains("\"type\"", "\"repository\"", "\"category\"", "\"detailed\"");
+
+		// the sample repository: by name, by id, and what points at a concept
+		assertThat(related.getRelatedKnowledge("Fines", null, null, null, null))
+				.contains("## Related knowledge: `sample/concepts/late-fees.md`",
+						"#### dependsOn\n- `sample/concepts/loan-lifecycle.md`",
+						"#### constrainedBy\n- `sample/guides/renewals.md`");
+		assertThat(related.getRelatedKnowledge("loan-lifecycle", null, "incoming", "Decision", null))
+				.contains("#### decides\n- `sample/decisions/ADR-001-event-log-for-loans.md`")
+				.doesNotContain("renewals.md", "late-fees.md");
+		assertThat(related.getRelatedKnowledge("sample/concepts/catalogue.md", null, "incoming", null, null))
+				.contains("`sample/decisions/ADR-002-catalogue-search-engine.md`",
+						"`sample/concepts/reservations.md`", "`sample/concepts/loan-lifecycle.md`")
+				.doesNotContain("unresolved");
+		assertThat(tools.getKnowledgeBaseOverview(null, null, null, "Guide"))
+				.contains("`sample/guides/renewals.md`").doesNotContain("late-fees.md");
 	}
 }

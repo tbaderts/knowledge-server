@@ -68,7 +68,8 @@ class KnowledgeApiControllerTest {
         DocumentRepository repository = new DocumentRepository(io.kbserver.docs.RepositoryProperties.of(kb.toString()), parser);
         KnowledgeIndexProperties properties = IndexTestSupport.bm25OnlyProperties();
         KnowledgeIndexService index = new KnowledgeIndexService(repository, new SectionChunker(parser, properties),
-                IndexTestSupport.disabledEmbeddings(properties), new ConceptLinks(repository));
+                IndexTestSupport.disabledEmbeddings(properties), new ConceptLinks(repository),
+                new io.kbserver.docs.ConceptRelations(repository));
         index.rebuild();
         client = WebTestClient.bindToController(
                 new KnowledgeApiController(repository, parser, index, new ConceptLinks(repository))).build();
@@ -177,7 +178,8 @@ class KnowledgeApiControllerTest {
                     "alpha=" + alpha, "beta=" + beta, "ghost=" + root.resolve("missing")), parser);
             KnowledgeIndexProperties properties = IndexTestSupport.bm25OnlyProperties();
             KnowledgeIndexService index = new KnowledgeIndexService(repository, new SectionChunker(parser, properties),
-                    IndexTestSupport.disabledEmbeddings(properties), new ConceptLinks(repository));
+                    IndexTestSupport.disabledEmbeddings(properties), new ConceptLinks(repository),
+                new io.kbserver.docs.ConceptRelations(repository));
             index.rebuild();
             multi = WebTestClient.bindToController(
                     new KnowledgeApiController(repository, parser, index, new ConceptLinks(repository))).build();

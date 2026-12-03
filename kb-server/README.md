@@ -22,19 +22,39 @@ How it works in depth: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Search can be limited to one repository. A repository whose directory is missing is reported as
   unavailable and the others are still served.
 
-**Three MCP tools**
+**Four MCP tools**
 
 | Tool | Purpose |
 |---|---|
-| `getKnowledgeBaseOverview(repository?, category?, detailed?)` | Orientation, once per session. Compact by default: each repository's categories, then one line per concept with title, path, type, status and trust tier. `detailed=true` adds tags, staleness, description and section anchors; on a large knowledge base, combine it with a filter. |
+| `getKnowledgeBaseOverview(repository?, category?, detailed?, type?)` | Orientation, once per session. Compact by default: each repository's categories, then one line per concept with title, path, type, status and trust tier. `detailed=true` adds tags, staleness, description and section anchors; on a large knowledge base, combine it with a filter. `type` lists the documents of one type only. |
 | `searchKnowledgeBase(query, topK?, category?, status?, type?, tag?, repository?)` | One search entry point. Hybrid by default; each hit shows its repository, type, status and trust. |
-| `readKnowledgeBase(path, anchor?, offset?, limit?)` | Read one cited section, or a whole document with metadata, outline, outgoing links and "cited by". |
+| `readKnowledgeBase(path, anchor?, offset?, limit?)` | Read one cited section, or a whole document with metadata, outline, outgoing links, "cited by" and its typed relations. |
+| `getRelatedKnowledge(entity, relation?, direction?, type?, depth?)` | The documents related to one document through the relations declared in front matter, outgoing and incoming. `entity` is a path, an `id` or a name. Filters: one relation name, one direction, the type of the related documents. `depth` (1 to 3) follows the relations further. |
 
 **Open Knowledge Format.** Documents may carry [OKF](https://github.com/GoogleCloudPlatform/open-knowledge-format)
 YAML front matter (type, title, description, tags, status, version, `verified`, `stale_after`,
 `aliases`). The server parses it for filters, trust tiers, staleness and moved-document lookup.
 Documents without front matter are served too. `index.md` and `log.md` are navigation: readable,
 not searched.
+
+**Relations.** Two more optional front matter keys connect documents:
+
+```yaml
+id: loan-lifecycle
+names: [Loans, Borrowing]            # other names of the same thing
+relations:                           # relation name -> one target or a list
+  dependsOn: [catalogue, membership] # a target is a path, an id or a name
+```
+
+- Relation names and types are free text. The server gives none of them a meaning, and it does not
+  validate them; check your own vocabulary in the knowledge repository's CI if you want one.
+- A target is tried as a path (`<repository>/<path>`, `/<path from the repository root>` or
+  relative to the document), then as an `id`, then as a name. Ids and names ignore case. When an id
+  or name exists in several repositories, the declaring document's own repository wins.
+- A target that matches no document is listed as unresolved; it is never an error.
+- `getRelatedKnowledge("Loans")` lists what the loan lifecycle depends on and what depends on,
+  explains or decides it. `getKnowledgeBaseOverview(type="Guide")` lists all guides.
+- MCP clients that cache the tool list need a reconnect to see `getRelatedKnowledge`.
 
 **MCP resources and prompts**
 - Every document is an MCP **resource** (`kb://<repository>/<path>`).
@@ -131,5 +151,5 @@ Add a tool: annotate a method with `@Tool` in a `@Component` and register the cl
 `McpToolsConfig`. Parameter names are preserved via the `-parameters` compiler flag.
 
 Packages: `io.kbserver.index` (Lucene index, chunker, embeddings, RRF), `io.kbserver.kb` (MCP tools,
-resources, prompts), `io.kbserver.docs` (repositories, document I/O, markdown, front matter, links),
+resources, prompts), `io.kbserver.docs` (repositories, document I/O, markdown, front matter, links, relations),
 `io.kbserver.api` (REST API for kb-explorer).

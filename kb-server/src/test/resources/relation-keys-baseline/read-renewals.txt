@@ -1,0 +1,50 @@
+## `sample/guides/renewals.md`
+
+**Type:** Guide · **Status:** stable · **Trust:** unverified · **Version:** 1.0 · **Tags:** loans, renewals, how-to
+
+> Step-by-step guide for members and staff to extend the due date of an active loan, and when renewal is refused.
+
+**Repository:** sample
+
+# Renewing a Loan
+
+A renewal extends an ACTIVE loan by a new loan period counted from today (see
+[Loan Lifecycle](../concepts/loan-lifecycle.md)).
+
+## Steps
+
+1. Sign in to the member portal, or ask at any branch desk.
+2. Open **My loans** and choose **Renew** next to the loan.
+3. The new due date is shown at once.
+
+## When renewal is refused
+
+- The loan is OVERDUE.
+- The loan has used all renewals allowed by the member's [tier](../concepts/membership.md).
+- Another member has a [reservation](../concepts/reservations.md) for the item.
+- The member's unpaid [late fees](../concepts/late-fees.md) exceed the blocking threshold.
+
+
+---
+### Links
+- `sample/concepts/loan-lifecycle.md`
+- `sample/concepts/membership.md`
+- `sample/concepts/reservations.md`
+- `sample/concepts/late-fees.md`
+### Cited by
+- `sample/concepts/loan-lifecycle.md`
+- `sample/glossary.md`
+
+
+---
+### Relations
+- explains → `sample/concepts/loan-lifecycle.md`
+- constrainedBy → `sample/concepts/late-fees.md`
+Use `getRelatedKnowledge(entity)` to filter them or to walk further.
+
+
+---
+**Section outline** (use `readKnowledgeBase(path, anchor)` to re-read one):
+- `#renewing-a-loan` Renewing a Loan (line 12)
+  - `#steps` Steps (line 17)
+  - `#when-renewal-is-refused` When renewal is refused (line 23)

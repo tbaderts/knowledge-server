@@ -39,6 +39,10 @@ knowledge:
   repositories:
     - name: sample
       path: ../examples/sample-knowledge
+  # Front matter keys to read as relations, next to the 'relations' block: the key is the relation
+  # name, its value the target or targets. None by default. Environment: KNOWLEDGE_RELATIONS_KEYS=a,b
+  # relations:
+  #   keys: [partOf, owner]
   index:
     cache-dir: .kb-index          # persistent embedding cache (content-hash keyed)
     min-section-chars: 200        # merge smaller sections with a neighbor

@@ -52,6 +52,13 @@ relations:                           # relation name -> one target or a list
   relative to the document), then as an `id`, then as a name. Ids and names ignore case. When an id
   or name exists in several repositories, the declaring document's own repository wins.
 - A target that matches no document is listed as unresolved; it is never an error.
+- **Existing keys as relations.** `knowledge.relations.keys` (environment
+  `KNOWLEDGE_RELATIONS_KEYS=partOf,owner`) names front matter keys to read as relations. For a
+  document with `partOf: /concepts/catalogue.md` the relation is `partOf`, and its value (one
+  text or a list) gives the targets, resolved as above. Keys are matched exactly as written; `relations` and `names`, in any case, cannot be configured.
+  A `relations` block still counts; the same relation from both is listed once. The list applies
+  to all repositories and is empty by default. Choose keys that hold references: a key with free
+  text only produces unresolved targets.
 - `getRelatedKnowledge("Loans")` lists what the loan lifecycle depends on and what depends on,
   explains or decides it. `getKnowledgeBaseOverview(type="Guide")` lists all guides.
 - `searchKnowledgeBase("grace period", relatedTo="Loans")` searches only the loan lifecycle and the

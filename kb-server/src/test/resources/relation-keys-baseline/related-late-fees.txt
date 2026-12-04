@@ -1,0 +1,14 @@
+## Related knowledge: `sample/concepts/late-fees.md`
+Late Fees · Specification · stable · Id: late-fees · Names: Fines
+
+### Outgoing
+#### dependsOn
+- `sample/concepts/loan-lifecycle.md` — Loan Lifecycle · Specification · stable
+- `sample/concepts/catalogue.md` — Catalogue · Specification · stable · distance 2 via `sample/concepts/loan-lifecycle.md`
+- `sample/concepts/membership.md` — Membership · Specification · draft · distance 2 via `sample/concepts/loan-lifecycle.md`
+
+### Incoming
+#### constrainedBy
+- `sample/guides/renewals.md` — Renewing a Loan · Guide · stable
+
+To read a document in full: `readKnowledgeBase(path)`.

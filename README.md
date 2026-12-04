@@ -34,6 +34,8 @@ KB_REPO_PATH=../handbook       # its directory on the host, mounted read-only
 
 KB_REPO2_NAME=wiki             # optional: a second repository, served alongside the first
 KB_REPO2_PATH=../wiki
+
+#KB_RELATION_KEYS=partOf,owner # optional: front matter keys to read as relations (see below)
 ```
 
 Leave `KB_REPO2_*` unset for a single repository. For a third, copy the second slot in
@@ -79,6 +81,12 @@ relations:
 ```
 
 The relation names and document types are yours to choose; the server gives none of them a meaning.
+
+If your documents already name related documents in front matter keys of their own (say
+`partOf: /concepts/catalogue.md` or `owner: [membership]`), list those keys in
+`knowledge.relations.keys` (Docker Compose: `KB_RELATION_KEYS=partOf,owner` in `.env`). Each such
+key is then read as a relation named after the key, in addition to any `relations` block, so the
+fact does not have to be written twice.
 
 ## MCP clients
 

@@ -1,0 +1,47 @@
+## `sample/decisions/ADR-001-event-log-for-loans.md`
+
+**Type:** Decision · **Status:** stable · **Trust:** unverified · **Version:** 1.0 · **Tags:** adr, loans, audit, event-log
+
+> Every loan state change is appended to an event log instead of updating rows in place, for audit and dispute handling.
+
+**Repository:** sample
+
+# ADR-001: Record loans in an append-only event log
+
+## Context
+
+Members dispute late fees ("I returned it on time"). With loans stored as a single row updated in
+place, staff could not show when a loan changed state or who changed it.
+
+## Decision
+
+Every change to a loan (checkout, renewal, overdue, return, lost) is appended to an event log with
+a timestamp, the acting staff member or system job, and the resulting state. The current state of a
+loan is derived from its events (see [Loan Lifecycle](../concepts/loan-lifecycle.md)).
+
+## Consequences
+
+- Fee disputes are settled from the log.
+- Reports on borrowing history need no extra tables.
+- Correcting a mistake means appending a compensating event, never editing one.
+
+
+---
+### Links
+- `sample/concepts/loan-lifecycle.md`
+### Cited by
+- `sample/concepts/loan-lifecycle.md`
+
+
+---
+### Relations
+- decides → `sample/concepts/loan-lifecycle.md`
+Use `getRelatedKnowledge(entity)` to filter them or to walk further.
+
+
+---
+**Section outline** (use `readKnowledgeBase(path, anchor)` to re-read one):
+- `#adr-001-record-loans-in-an-append-only-event-log` ADR-001: Record loans in an append-only event log (line 11)
+  - `#context` Context (line 13)
+  - `#decision` Decision (line 18)
+  - `#consequences` Consequences (line 24)

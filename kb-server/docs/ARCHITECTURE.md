@@ -173,6 +173,12 @@ relations:
   declaring document's own repository wins; if it is still ambiguous, the target stays unresolved.
   Targets are matched against the known documents only, so a target cannot reach outside the
   repositories.
+- **Other front matter keys can be read as relations.** `knowledge.relations.keys` lists keys
+  (none by default); for a document that has one, the key is the relation name and its value the
+  target or targets. They are added after the document's `relations` entries and go through the
+  same resolution, so every consumer of the graph sees them. The key names live in configuration
+  only: the server knows no repository's vocabulary. Blank entries and the keys `relations` and
+  `names` are ignored.
 - **Unresolved targets are kept and marked**, like broken links. A `relations` value that is not a
   mapping is ignored and the document is served as usual.
 - **Walks go one direction at a time**, breadth first, up to three steps. A document is listed at

@@ -1,0 +1,15 @@
+## Related knowledge: `sample/concepts/catalogue.md`
+Catalogue · Specification · stable · Id: catalogue
+
+### Incoming
+#### decides
+- `sample/decisions/ADR-002-catalogue-search-engine.md` — ADR-002: Embedded full-text index for catalogue search · Decision · stable
+- `sample/decisions/ADR-001-event-log-for-loans.md` — ADR-001: Record loans in an append-only event log · Decision · stable · distance 2 via `sample/concepts/loan-lifecycle.md`
+#### dependsOn
+- `sample/concepts/loan-lifecycle.md` — Loan Lifecycle · Specification · stable
+- `sample/concepts/reservations.md` — Reservations · Specification · stable
+- `sample/concepts/late-fees.md` — Late Fees · Specification · stable · distance 2 via `sample/concepts/loan-lifecycle.md`
+#### explains
+- `sample/guides/renewals.md` — Renewing a Loan · Guide · stable · distance 2 via `sample/concepts/loan-lifecycle.md`
+
+To read a document in full: `readKnowledgeBase(path)`.

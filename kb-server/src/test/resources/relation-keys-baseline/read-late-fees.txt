@@ -1,0 +1,54 @@
+## `sample/concepts/late-fees.md`
+
+**Type:** Specification · **Status:** stable · **Trust:** unverified · **Version:** 1.1 · **Id:** late-fees · **Tags:** fees, fines, overdue
+
+> How fines accrue on overdue loans, the grace period, caps and the borrowing block threshold.
+
+**Repository:** sample
+
+**Names:** Fines
+
+# Late Fees
+
+An overdue loan accrues a daily fine until the copy is returned or declared lost.
+
+## Calculation
+
+- **Grace period:** no fine for the first 2 days after the due date.
+- **Daily rate:** 0.25 per day for books and audiobooks, 0.10 per day for magazines.
+- **Cap:** the fine for one loan never exceeds the item's replacement cost.
+
+Children's memberships (see [Membership](membership.md)) accrue no late fees.
+
+## Blocking
+
+A member whose unpaid fines exceed **5.00** cannot check out new loans or renew existing ones until
+they pay. Returns are always accepted.
+
+## Lost items
+
+When a loan is declared LOST the accrued fine is replaced by the replacement charge.
+
+
+---
+### Links
+- `sample/concepts/membership.md`
+### Cited by
+- `sample/concepts/loan-lifecycle.md`
+- `sample/concepts/membership.md`
+- `sample/guides/renewals.md`
+
+
+---
+### Relations
+- dependsOn → `sample/concepts/loan-lifecycle.md`
+- constrainedBy ← `sample/guides/renewals.md`
+Use `getRelatedKnowledge(entity)` to filter them or to walk further.
+
+
+---
+**Section outline** (use `readKnowledgeBase(path, anchor)` to re-read one):
+- `#late-fees` Late Fees (line 13)
+  - `#calculation` Calculation (line 17)
+  - `#blocking` Blocking (line 25)
+  - `#lost-items` Lost items (line 30)

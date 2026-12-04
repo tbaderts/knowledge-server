@@ -1,0 +1,17 @@
+## Related knowledge: `sample/concepts/loan-lifecycle.md`
+Loan Lifecycle · Specification · stable · Id: loan-lifecycle · Names: Loans, Borrowing
+
+### Outgoing
+#### dependsOn
+- `sample/concepts/catalogue.md` — Catalogue · Specification · stable
+- `sample/concepts/membership.md` — Membership · Specification · draft
+
+### Incoming
+#### decides
+- `sample/decisions/ADR-001-event-log-for-loans.md` — ADR-001: Record loans in an append-only event log · Decision · stable
+#### dependsOn
+- `sample/concepts/late-fees.md` — Late Fees · Specification · stable
+#### explains
+- `sample/guides/renewals.md` — Renewing a Loan · Guide · stable
+
+To read a document in full: `readKnowledgeBase(path)`.

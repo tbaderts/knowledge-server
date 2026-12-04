@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.TreeMap;
 
 import io.kbserver.docs.DocumentRepository.DocMeta;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import lombok.extern.slf4j.Slf4j;
@@ -78,10 +79,19 @@ public class ConceptRelations {
                          Map<String, List<Relation>> incoming) {}
 
     private final DocumentRepository documentRepository;
+    private final RelationProperties relationProperties;
     private volatile Graph graph;
 
+    /** Reads the {@code relations} block only. */
     public ConceptRelations(DocumentRepository documentRepository) {
+        this(documentRepository, RelationProperties.none());
+    }
+
+    /** Also reads the configured front matter keys as relations. */
+    @Autowired
+    public ConceptRelations(DocumentRepository documentRepository, RelationProperties relationProperties) {
         this.documentRepository = documentRepository;
+        this.relationProperties = relationProperties;
     }
 
     /** The document at this path, as a relation endpoint. */
@@ -201,7 +211,8 @@ public class ConceptRelations {
 
     private Graph build() {
         Map<String, Entity> entities = new TreeMap<>();
-        Map<String, Map<?, ?>> declared = new LinkedHashMap<>();
+        // per document: (relation name, target or targets as written), in the order they are listed
+        Map<String, List<Map.Entry<String, Object>>> declared = new LinkedHashMap<>();
         for (DocMeta doc : documentRepository.listAll()) {
             if (!doc.concept()) {
                 continue; // index.md / log.md navigate; they are not things to relate
@@ -219,11 +230,30 @@ public class ConceptRelations {
                     okf == null ? null : okf.title(),
                     okf == null ? null : okf.type(),
                     doc.status()));
-            Object relations = frontMatter == null ? null : frontMatter.get("relations");
+            if (frontMatter == null) {
+                continue;
+            }
+            List<Map.Entry<String, Object>> pairs = new ArrayList<>();
+            Object relations = frontMatter.get("relations");
             if (relations instanceof Map<?, ?> map) {
-                declared.put(doc.path(), map);
+                for (Map.Entry<?, ?> relation : map.entrySet()) {
+                    String name = text(relation.getKey());
+                    if (name != null && relation.getValue() != null) {
+                        pairs.add(Map.entry(name, relation.getValue()));
+                    }
+                }
             } else if (relations != null) {
                 log.debug("[Relations] 'relations' of {} is not a mapping; ignored", doc.path());
+            }
+            // configured keys: the key is the relation name, its value the target or targets
+            for (String key : relationProperties.keys()) {
+                Object value = frontMatter.get(key);
+                if (value != null) {
+                    pairs.add(Map.entry(key, value));
+                }
+            }
+            if (!pairs.isEmpty()) {
+                declared.put(doc.path(), pairs);
             }
         }
 
@@ -242,15 +272,12 @@ public class ConceptRelations {
         Map<String, List<Relation>> incoming = new TreeMap<>();
         int total = 0;
         int unresolved = 0;
-        for (Map.Entry<String, Map<?, ?>> entry : declared.entrySet()) {
+        for (Map.Entry<String, List<Map.Entry<String, Object>>> entry : declared.entrySet()) {
             Entity source = entities.get(entry.getKey());
             List<Relation> relations = new ArrayList<>();
             Set<String> seen = new HashSet<>();
-            for (Map.Entry<?, ?> relation : entry.getValue().entrySet()) {
-                String name = text(relation.getKey());
-                if (name == null) {
-                    continue;
-                }
+            for (Map.Entry<String, Object> relation : entry.getValue()) {
+                String name = relation.getKey();
                 for (String targetText : texts(relation.getValue())) {
                     Entity target = resolveTarget(targetText, source, entities, byId, byName);
                     if (target != null && target.path().equals(source.path())) {
@@ -278,8 +305,8 @@ public class ConceptRelations {
         incoming.replaceAll((target, relations) -> relations.stream()
                 .sorted(Comparator.comparing(Relation::name).thenComparing(Relation::source))
                 .toList());
-        log.info("[Relations] Relation graph built: {} documents, {} relations, {} unresolved",
-                entities.size(), total, unresolved);
+        log.info("[Relations] Relation graph built: {} documents, {} relations, {} unresolved, {} configured relation keys",
+                entities.size(), total, unresolved, relationProperties.keys().size());
         return new Graph(entities, byId, byName, outgoing, incoming);
     }
 

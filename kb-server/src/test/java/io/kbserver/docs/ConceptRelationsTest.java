@@ -330,4 +330,69 @@ class ConceptRelationsTest {
         relations.invalidate();
         assertThat(relations.outgoing("alpha/plain.md")).extracting(Relation::target).containsExactly(A);
     }
+
+    // ----- configured front matter keys (knowledge.relations.keys) -----
+
+    private ConceptRelations withKeys(Path dir, String... keys) {
+        DocumentRepository repository = new DocumentRepository(RepositoryProperties.of("keys=" + dir), new MarkdownParser());
+        return new ConceptRelations(repository, new RelationProperties(List.of(keys)));
+    }
+
+    @Test
+    void configuredKeysMergeWithDeclaredRelations() throws IOException {
+        Path dir = Files.createDirectories(root.resolve("keys"));
+        Files.writeString(dir.resolve("cap.md"), "---\ntype: Group\nid: cap\n---\n# Cap\n");
+        Files.writeString(dir.resolve("other.md"), "---\ntype: Thing\n---\n# Other\n");
+        Files.writeString(dir.resolve("doc.md"), """
+                ---
+                type: Thing
+                capability: "/cap.md"
+                relations:
+                  capability: [cap.md]
+                  uses: [other.md]
+                ---
+                # Doc
+                """);
+
+        ConceptRelations configured = withKeys(dir, "capability");
+        // the same fact from both places is one relation; declared relations come first
+        assertThat(configured.outgoing("keys/doc.md")).extracting(Relation::name, Relation::target)
+                .containsExactly(tuple("capability", "keys/cap.md"), tuple("uses", "keys/other.md"));
+        assertThat(configured.incoming("keys/cap.md")).extracting(Relation::name, Relation::source)
+                .containsExactly(tuple("capability", "keys/doc.md"));
+
+        // a key that is not configured, or written in another case, is not a relation
+        assertThat(withKeys(dir, "Capability", "owner").outgoing("keys/doc.md")).extracting(Relation::name, Relation::target)
+                .containsExactly(tuple("capability", "keys/cap.md"), tuple("uses", "keys/other.md"));
+        Files.writeString(dir.resolve("plain-key.md"), "---\ntype: Thing\ncapability: cap\n---\n# Plain key\n");
+        assertThat(withKeys(dir).outgoing("keys/plain-key.md")).isEmpty();
+        assertThat(withKeys(dir, "capability").outgoing("keys/plain-key.md")).extracting(Relation::name, Relation::target)
+                .containsExactly(tuple("capability", "keys/cap.md"));
+    }
+
+    @Test
+    void configuredKeyWithUnusableValueIsSkippedAndUnresolvedIsKept() throws IOException {
+        Path dir = Files.createDirectories(root.resolve("keys"));
+        Files.writeString(dir.resolve("cap.md"), "---\ntype: Group\n---\n# Cap\n");
+        Files.writeString(dir.resolve("doc.md"), """
+                ---
+                type: Thing
+                capability: "nowhere"
+                actors: { not: a-reference }
+                owner: [cap.md, { nested: thing }, 42, ""]
+                self: doc.md
+                relations:
+                  uses: [cap.md]
+                ---
+                # Doc
+                """);
+
+        ConceptRelations configured = withKeys(dir, "capability", "actors", "owner", "self", "absent");
+        assertThat(configured.outgoing("keys/doc.md")).extracting(Relation::name, Relation::target, Relation::targetText)
+                .containsExactly(
+                        tuple("uses", "keys/cap.md", "cap.md"),
+                        tuple("capability", null, "nowhere"),
+                        tuple("owner", "keys/cap.md", "cap.md"),
+                        tuple("owner", null, "42"));
+    }
 }

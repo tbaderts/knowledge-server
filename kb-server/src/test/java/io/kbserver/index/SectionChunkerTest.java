@@ -33,13 +33,13 @@ class SectionChunkerTest {
 
                 This document describes the domain model in great detail for everyone.
 
-                ## Order Entity
+                ## Loan Entity
 
-                The order entity has many fields that matter a lot to the business logic.
+                The loan entity has many fields that matter a lot to the business logic.
 
                 ### State Transitions
 
-                Orders move from New to PartiallyFilled to Filled depending on executions.
+                Loans move from Active to Overdue to Returned depending on renewals.
                 """;
         List<SectionChunk> chunks = chunker.chunk("kb/spec.md", md);
 
@@ -47,12 +47,12 @@ class SectionChunkerTest {
         SectionChunk stateChunk = chunks.stream()
                 .filter(c -> c.anchor().equals("state-transitions"))
                 .findFirst().orElseThrow();
-        assertEquals("spec.md > Domain Model > Order Entity > State Transitions", stateChunk.breadcrumb());
+        assertEquals("spec.md > Domain Model > Loan Entity > State Transitions", stateChunk.breadcrumb());
         assertEquals("kb/spec.md#state-transitions", stateChunk.citation());
         assertEquals(3, stateChunk.level());
         assertEquals("Complete", stateChunk.status());
         assertEquals("framework", stateChunk.category());
-        assertTrue(stateChunk.text().contains("PartiallyFilled"));
+        assertTrue(stateChunk.text().contains("Overdue"));
     }
 
     @Test
@@ -123,39 +123,39 @@ class SectionChunkerTest {
         String md = """
                 ---
                 type: Capability
-                title: "Order Capture"
-                description: "Taking a new client order into the system."
-                tags: [orders, intake]
+                title: "Loan Checkout"
+                description: "Lending a copy to a member."
+                tags: [loans, intake]
                 status: draft
                 generated: { by: claude-code/claude-opus-5-5, at: "2026-10-27T17:30:00Z" }
                 sources:
-                  - resource: "repo:order-service/src/main/java/Foo.java"
+                  - resource: "repo:loan-service/src/main/java/Foo.java"
                 # a YAML comment that must not become a heading
                 ---
-                # Order Capture
+                # Loan Checkout
 
                 ## Summary
 
-                The system takes responsibility for a client order when it accepts an order create command.
+                The library takes responsibility for a copy when it lends it to a member.
                 """;
-        List<SectionChunk> chunks = productionLikeChunker().chunk("kb/capabilities/order-capture.md", md);
+        List<SectionChunk> chunks = productionLikeChunker().chunk("kb/capabilities/loan-checkout.md", md);
 
         assertTrue(chunks.stream().noneMatch(c -> c.text().contains("generated:")
                 || c.text().contains("repo:") || c.text().contains("---") || c.text().contains("YAML comment")));
         assertTrue(chunks.stream().noneMatch(c -> c.title().contains("YAML comment")));
         SectionChunk first = chunks.get(0);
-        assertTrue(first.text().startsWith("Order Capture\nTaking a new client order into the system.\nTags: orders, intake"),
+        assertTrue(first.text().startsWith("Loan Checkout\nLending a copy to a member.\nTags: loans, intake"),
                 first.text());
         assertEquals(1, first.startLine());
         assertTrue(chunks.stream().allMatch(c -> "Capability".equals(c.type())
                 && "draft".equals(c.status()) && "unverified".equals(c.trustTier())
-                && c.tags().equals(List.of("orders", "intake"))));
+                && c.tags().equals(List.of("loans", "intake"))));
         // line numbers still refer to the file: the Summary heading is on line 15
         assertTrue(chunks.stream().anyMatch(c -> c.anchor().equals("summary") && c.startLine() <= 15 && c.endLine() >= 15));
         // the metadata chunk stands alone over the front matter lines; it is never merged into a section
         assertEquals("", first.anchor());
         assertEquals(11, first.endLine());
-        assertTrue(chunks.stream().skip(1).noneMatch(c -> c.text().contains("Taking a new client order")));
+        assertTrue(chunks.stream().skip(1).noneMatch(c -> c.text().contains("Lending a copy to a member")));
     }
 
     @Test

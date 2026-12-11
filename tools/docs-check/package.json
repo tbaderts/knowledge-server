@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Structural checks for the READMEs, diagrams, links and live documentation (KS-0005)",
+  "license": "MIT",
   "type": "module",
   "bin": { "docs-check": "docs-check.mjs" },
   "scripts": {

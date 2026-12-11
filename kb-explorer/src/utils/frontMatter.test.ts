@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { stripFrontMatter } from './frontMatter.ts';
 
 test('strips a leading front matter block', () => {
-  const doc = '---\ntype: Specification\ntitle: Order Lifecycle\ntags: [a, b]\n---\n# Order Lifecycle\n\nBody.\n';
+  const doc = '---\ntype: Specification\ntitle: Loan Lifecycle\ntags: [a, b]\n---\n# Loan Lifecycle\n\nBody.\n';
   const out = stripFrontMatter(doc);
-  assert.equal(out, '# Order Lifecycle\n\nBody.\n');
+  assert.equal(out, '# Loan Lifecycle\n\nBody.\n');
   assert.doesNotMatch(out, /type:|title:|tags:/);
 });
 

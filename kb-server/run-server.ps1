@@ -1,15 +1,17 @@
-# PowerShell wrapper script to build and launch the Spring AI MCP server over stdio.
-# It builds the project (skipping tests by default for faster startup) and then
-# runs the application with the stdio transport property. Extra arguments are
-# forwarded to the JVM/Boot application.
+# PowerShell wrapper script to build and launch kb-server. It builds the jar (skipping tests for a
+# faster start) and runs it; extra arguments are forwarded to the application.
+#
+# The Spring profile chooses the MCP transport. Without SPRING_PROFILES_ACTIVE the server speaks
+# MCP over stdio (what an MCP client starts as a subprocess). With SPRING_PROFILES_ACTIVE=local or
+# dev it serves MCP over HTTP at /mcp instead.
 
 $ErrorActionPreference = "Stop"
 
 $ProjectDir = $PSScriptRoot
 Set-Location $ProjectDir
 
-# Build the project
-& "$ProjectDir\gradlew.bat" -q bootJar -x test
+# Build the project. Its output goes to stderr: over stdio, stdout belongs to the MCP protocol.
+& "$ProjectDir\gradlew.bat" -q bootJar -x test | ForEach-Object { [Console]::Error.WriteLine($_) }
 
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Build failed"
@@ -26,10 +28,6 @@ if (-not $JarFile -or -not (Test-Path $JarFile)) {
     exit 1
 }
 
-# Allow override of transport (default stdio)
-$McpTransport = if ($env:MCP_TRANSPORT) { $env:MCP_TRANSPORT } else { "stdio" }
-$TransportArg = "--mcp.transport=$McpTransport"
-
 # Build arguments
 $JavaArgs = @()
 if ($env:JAVA_OPTS) {
@@ -41,7 +39,7 @@ if ($env:SPRING_PROFILES_ACTIVE) {
     $JavaArgs += "--spring.profiles.active=$($env:SPRING_PROFILES_ACTIVE)"
 }
 
-$JavaArgs += "--spring.main.banner-mode=off", $TransportArg
+$JavaArgs += "--spring.main.banner-mode=off"
 $JavaArgs += $args
 
 # Execute

@@ -39,7 +39,7 @@ class KnowledgeIndexServiceTest {
 
                 ## Unrelated Topic
 
-                Some other text about orders and more orders and yet more orders again.
+                Some other text about loans and more loans and yet more loans again.
                 """);
         Files.writeString(kb.resolve("beta.md"), """
                 # Beta Concepts
@@ -47,11 +47,11 @@ class KnowledgeIndexServiceTest {
                 **Status:** Draft
                 **Category:** concepts
 
-                This concepts document talks about orders, orders, orders and more orders.
+                This concepts document talks about loans, loans, loans and more loans.
 
-                ## Orders Everywhere
+                ## Loans Everywhere
 
-                Orders orders orders orders orders orders orders orders orders orders.
+                Loans loans loans loans loans loans loans loans loans loans.
                 It mentions calibration exactly once in passing within this long section.
                 """);
         Files.writeString(kb.resolve("gamma.md"), """
@@ -125,15 +125,15 @@ class KnowledgeIndexServiceTest {
 
     @Test
     void filtersByCategory() {
-        SearchResponse all = index.search("orders", 10, null, null);
+        SearchResponse all = index.search("loans", 10, null, null);
         assertTrue(all.hits().stream().anyMatch(h -> h.path().endsWith("beta.md")));
-        SearchResponse frameworkOnly = index.search("orders", 10, "framework", null);
+        SearchResponse frameworkOnly = index.search("loans", 10, "framework", null);
         assertTrue(frameworkOnly.hits().stream().allMatch(h -> h.path().endsWith("alpha.md")));
     }
 
     @Test
     void filtersByStatus() {
-        SearchResponse draftOnly = index.search("orders", 10, null, "Draft");
+        SearchResponse draftOnly = index.search("loans", 10, null, "Draft");
         assertFalse(draftOnly.hits().isEmpty());
         assertTrue(draftOnly.hits().stream().allMatch(h -> h.path().endsWith("beta.md")));
     }
@@ -166,7 +166,7 @@ class KnowledgeIndexServiceTest {
         assertOnly(index.search("gizmo", 10, null, "Active"), "delta.md"); // Active → stable, which delta declares
         // legacy "Draft" filters OKF draft documents (gamma) and legacy Draft documents (beta) alike
         assertOnly(index.search("widgets", 10, null, "Draft"), "gamma.md");
-        assertOnly(index.search("orders orders", 10, null, "Draft for discussion"), "beta.md");
+        assertOnly(index.search("loans loans", 10, null, "Draft for discussion"), "beta.md");
     }
 
     private static void assertOnly(SearchResponse response, String file) {
@@ -216,24 +216,24 @@ class KnowledgeIndexServiceTest {
     @Test
     void pathsRestrictTheSearch() {
         String base = kb.getFileName().toString();
-        SearchResponse everywhere = index.search("orders", 10, null, null, null, null, null, null, SearchMode.KEYWORD);
+        SearchResponse everywhere = index.search("loans", 10, null, null, null, null, null, null, SearchMode.KEYWORD);
         assertTrue(everywhere.hits().stream().anyMatch(h -> h.path().equals(base + "/alpha.md")), "alpha matches");
         assertTrue(everywhere.hits().stream().anyMatch(h -> h.path().equals(base + "/beta.md")), "beta matches");
 
-        SearchResponse onlyBeta = index.search("orders", 10, null, null, null, null, null,
+        SearchResponse onlyBeta = index.search("loans", 10, null, null, null, null, null,
                 java.util.Set.of(base + "/beta.md", base + "/no-such.md"), SearchMode.KEYWORD);
         assertFalse(onlyBeta.hits().isEmpty());
         assertTrue(onlyBeta.hits().stream().allMatch(h -> h.path().equals(base + "/beta.md")),
                 "only beta: " + onlyBeta.hits().stream().map(SearchHit::citation).toList());
         assertTrue(onlyBeta.totalMatches() < everywhere.totalMatches(), "the total counts the restricted set");
 
-        SearchResponse nothing = index.search("orders", 10, null, null, null, null, null,
+        SearchResponse nothing = index.search("loans", 10, null, null, null, null, null,
                 java.util.Set.of(), SearchMode.KEYWORD);
         assertTrue(nothing.hits().isEmpty());
         assertEquals(0, nothing.totalMatches());
 
         // other filters still apply together with the paths
-        SearchResponse draftOnly = index.search("orders", 10, null, "Complete", null, null, null,
+        SearchResponse draftOnly = index.search("loans", 10, null, "Complete", null, null, null,
                 java.util.Set.of(base + "/beta.md"), SearchMode.KEYWORD);
         assertTrue(draftOnly.hits().isEmpty(), "beta is a draft");
     }

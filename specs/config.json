@@ -30,11 +30,24 @@
       "cwd": "kb-server",
       "verify": [
         "./gradlew check"
+      ],
+      "impacts": [
+        "docs-check"
       ]
     },
     "kb-explorer": {
       "cwd": "kb-explorer",
       "verify": [
+        "npm test"
+      ],
+      "impacts": [
+        "docs-check"
+      ]
+    },
+    "docs-check": {
+      "cwd": "tools/docs-check",
+      "verify": [
+        "node docs-check.mjs --root ../..",
         "npm test"
       ]
     }

@@ -283,15 +283,16 @@ Prerequisites:
 .\run-server.ps1       # Windows
 ```
 
-The script builds the jar (without tests) and starts the server over stdio, serving the bundled
-sample repository. To serve your own:
+The script builds the jar (without tests) and starts it with the default profile, which speaks MCP
+over stdin and stdout and serves the bundled sample repository. Stdout carries only MCP messages;
+logs go to `logs/` (and OTLP when enabled). To serve your own repository:
 
 ```bash
 KNOWLEDGE_REPOSITORIES_0_NAME=handbook KNOWLEDGE_REPOSITORIES_0_PATH=/path/to/handbook ./run-server.sh
 ```
 
 **Over HTTP**, as a long-running server with MCP at `http://localhost:8091/mcp` and the REST API at
-`/api/kb`:
+`/api/kb`, with the `local` profile:
 
 ```bash
 ./gradlew bootRun --args='--spring.profiles.active=local'
@@ -370,11 +371,14 @@ name fails startup. The environment form is `KNOWLEDGE_REPOSITORIES_0_NAME` and
 
 **Profiles:**
 
-| Profile | Web server | Purpose |
-|---|---|---|
-| _(default)_ | none | MCP over stdio: what a client starts as a subprocess. |
-| `local` | reactive, :8091 | MCP over HTTP and the REST API, with debug logging. |
-| `dev` | reactive, :8091 | MCP over HTTP and the REST API, as run by Docker Compose. |
+| Profile | Web server | MCP transport | Purpose |
+|---|---|---|---|
+| _(default)_ | none | stdio | What a client starts as a subprocess (`run-server.sh`, `run-server.ps1`). |
+| `local` | reactive, :8091 | streamable HTTP at `/mcp` | MCP and the REST API, with debug logging. |
+| `dev` | reactive, :8091 | streamable HTTP at `/mcp` | MCP and the REST API, as run by Docker Compose. |
+
+The profile is the only switch for the transport (`spring.ai.mcp.server.stdio` is `true` in the
+default profile and `false` in `local` and `dev`); there is no separate transport setting.
 
 **Telemetry.** Traces, metrics and logs are exported over OTLP only when
 `OTLP_EXPORT_ENABLED=true`, to `OTLP_ENDPOINT` (default `http://localhost:4318`). Trace sampling is
@@ -388,7 +392,8 @@ added to the resource attributes.
 ```
 
 One class: `./gradlew test --tests 'io.kbserver.<package>.<Class>'`. `RepositoryNeutralityTest`
-keeps the repository free of names of any particular knowledge repository.
+keeps the repository free of names of any particular knowledge repository, and keeps test fixtures
+in the lending-library domain of `examples/sample-knowledge` (no trading-domain identifiers).
 
 **Retrieval eval.** `RetrievalEvalTest` (tagged `eval`) runs golden queries against a knowledge
 repository and computes document-level recall@5 and MRR for BM25-only retrieval, so it needs no

@@ -39,7 +39,7 @@ const RULES: Rule[] = [
     name: 'hex colour',
     pattern: /#[0-9a-fA-F]{3,8}\b(?![\w-])/,
     catches: ['color: #fff;', "background: '#1e1e1e'", 'fill="#22c55e"'],
-    allows: ['href={`#${link.anchor}`}', "'#order-states'", 'id="kb-logo-grad"'],
+    allows: ['href={`#${link.anchor}`}', "'#loan-states'", 'id="kb-logo-grad"'],
   },
   {
     name: 'colour function',

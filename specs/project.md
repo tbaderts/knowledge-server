@@ -39,7 +39,7 @@ There is no code generation. The contracts are the MCP tool names, parameters an
   - JUnit 5 and Spring Boot Test in `kb-server/src/test/java/io/kbserver/…`.
   - One class: `cd kb-server && ./gradlew test --tests 'io.kbserver.<package>.<Class>'`.
   - Reports go to `kb-server/build/test-results/test/TEST-*.xml`.
-  - `RepositoryNeutralityTest` guards P-01.
+  - `RepositoryNeutralityTest` guards P-01: no name of the old project, and no trading-domain identifiers in fixtures (tests use the lending library of `examples/sample-knowledge`).
   - `RetrievalEvalTest` measures retrieval (P-04). Run it against another repository with
     `-Pkb.eval.repository=<name>=<dir> -Pkb.eval.golden=<file>`.
 - **kb-explorer:** `cd kb-explorer && npm test`. It runs `node --test` over `src/**/*.test.ts`, then
@@ -47,8 +47,12 @@ There is no code generation. The contracts are the MCP tool names, parameters an
 - **Documentation:** `node tools/docs-check/docs-check.mjs` checks the README structure, the SVG
   diagrams, relative links, retired terms, the MCP tool table against the `@Tool` names and the
   stated ports against the configuration; `npm --prefix tools/docs-check test` runs its tests. CI
-  (`.github/workflows/docs.yml`) runs both. A change to a tool or a port updates the README in the
+  (`.github/workflows/docs.yml`) runs both, and so does `spec verify`: module `docs-check` in
+  `specs/config.json`, which kb-server and kb-explorer list in `impacts`. A change to a tool or a port updates the README in the
   same ticket (P-08).
+- **CI:** `.github/workflows/tests.yml` runs `./gradlew check` (kb-server) and `npm ci` + `npm test`
+  (kb-explorer) on every push and pull request; `CiWorkflowTest` guards its jobs, commands and
+  triggers.
 
 ## Correctness hazards to check in review
 

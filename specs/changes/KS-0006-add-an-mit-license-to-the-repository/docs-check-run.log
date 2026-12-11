@@ -1,0 +1,37 @@
+# 2026-12-11T11:56:01Z node tools/docs-check/docs-check.mjs
+docs-check: 0 error(s)
+exit 0
+# node --test tools/docs-check/test/*.test.mjs
+✔ valid fixture has no findings (139.0015ms)
+✔ exit code is 1 on findings and 0 when clean (840.1598ms)
+✔ broken links are reported with file and rule (256.1814ms)
+✔ links inside code are not checked (58.9956ms)
+✔ missing root section is reported (101.945ms)
+✔ component not linked is reported (102.609ms)
+✔ too few SVGs is reported (100.3303ms)
+✔ missing component README or section is reported (155.3222ms)
+✔ svg rules (871.3927ms)
+✔ svg with script is reported (343.896ms)
+✔ missing section is reported (472.2407ms)
+✔ retired terms are reported (271.8481ms)
+✔ tool list must match @Tool names (291.7284ms)
+✔ port must match source (365.165ms)
+✔ license text must equal the MIT text (268.4412ms)
+✔ license section must link LICENSE (217.8652ms)
+✔ missing or changed LICENSE fails the CLI (954.3894ms)
+✔ a license spdx other than MIT is a configuration error (372.4599ms)
+✔ a sectionLinks entry not listed in sections still requires the section (117.2015ms)
+✔ the repository passes docs-check (151.1997ms)
+✔ ARCHITECTURE.md is gone (1.6053ms)
+✔ CI workflow runs docs-check (1.8694ms)
+✔ package.json files declare MIT (0.9799ms)
+✔ the licence rule stays configured (0.8662ms)
+ℹ tests 24
+ℹ suites 0
+ℹ pass 24
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6780.1393
+exit 0

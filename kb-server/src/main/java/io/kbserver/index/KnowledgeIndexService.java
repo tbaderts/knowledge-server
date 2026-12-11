@@ -127,9 +127,16 @@ public class KnowledgeIndexService {
         long startNanos = System.nanoTime();
         conceptLinks.invalidate();
         conceptRelations.invalidate();
-        // OKF reserved files (index.md, log.md) are navigation, not concepts: readable, not searchable
-        List<Path> files = documentRepository.findAllDocFiles().stream()
+        // OKF reserved files (index.md, log.md) are navigation, not concepts: readable, not searchable.
+        // Sorted by path: Lucene breaks score ties by indexing order, and file systems list files in
+        // their own sequence (alphabetical on NTFS, arbitrary on Linux), so ties would rank differently.
+        List<Path> found = documentRepository.findAllDocFiles().stream()
                 .filter(f -> !DocumentFileUtils.isReserved(f))
+                .toList();
+        java.util.Map<Path, String> sortKeys = new java.util.HashMap<>();
+        found.forEach(f -> sortKeys.computeIfAbsent(f, documentRepository::relativize));
+        List<Path> files = found.stream()
+                .sorted(java.util.Comparator.comparing(sortKeys::get))
                 .toList();
         List<SectionChunk> chunks = new ArrayList<>();
         long totalBytes = 0;

@@ -7,10 +7,10 @@ const hit = (path: string): HybridSearchHit => ({ path, keywordScore: 1, semanti
 const run = (...actions: Parameters<typeof searchSession>[1][]): SearchSession => actions.reduce(searchSession, INITIAL_SESSION);
 
 test('submit starts a search for the query, filters and mode; succeeded shows the results', () => {
-  const s = run({ type: 'submit', query: 'fills', filters: { type: 'Concept', tag: '' } });
+  const s = run({ type: 'submit', query: 'renewals', filters: { type: 'Concept', tag: '' } });
   assert.equal(s.status, 'loading');
   assert.equal(s.request, 1);
-  assert.deepEqual([s.query, s.filters, s.mode, s.showing], ['fills', { type: 'Concept', tag: '' }, 'keyword', 'results']);
+  assert.deepEqual([s.query, s.filters, s.mode, s.showing], ['renewals', { type: 'Concept', tag: '' }, 'keyword', 'results']);
   const done = searchSession(s, { type: 'succeeded', request: 1, results: [hit('a.md')] });
   assert.equal(done.status, 'done');
   assert.deepEqual(done.results.map((r) => r.path), ['a.md']);
@@ -23,9 +23,9 @@ test('an answer to an older request is ignored', () => {
 });
 
 test('modeChanged with a query reloads in the new mode, keeping query and filters', () => {
-  const s = run({ type: 'submit', query: 'fills', filters: { tag: 'fix' } }, { type: 'succeeded', request: 1, results: [hit('a.md')] });
+  const s = run({ type: 'submit', query: 'renewals', filters: { tag: 'fees' } }, { type: 'succeeded', request: 1, results: [hit('a.md')] });
   const m = searchSession(s, { type: 'modeChanged', mode: 'semantic' });
-  assert.deepEqual([m.mode, m.status, m.request, m.query, m.filters], ['semantic', 'loading', 2, 'fills', { tag: 'fix' }]);
+  assert.deepEqual([m.mode, m.status, m.request, m.query, m.filters], ['semantic', 'loading', 2, 'renewals', { tag: 'fees' }]);
 });
 
 test('modeChanged without a query only changes the mode', () => {

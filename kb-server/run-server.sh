@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Wrapper script to build and launch the Spring AI MCP server over stdio.
-# It builds the project (skipping tests by default for faster startup) and then
-# runs the application with the stdio transport property. Extra arguments are
-# forwarded to the JVM/Boot application.
+# Wrapper script to build and launch kb-server. It builds the jar (skipping tests for a faster
+# start) and runs it; extra arguments are forwarded to the application.
+#
+# The Spring profile chooses the MCP transport. Without SPRING_PROFILES_ACTIVE the server speaks
+# MCP over stdio (what an MCP client starts as a subprocess). With SPRING_PROFILES_ACTIVE=local or
+# dev it serves MCP over HTTP at /mcp instead.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$SCRIPT_DIR"
 
 cd "$PROJECT_DIR"
 
-./gradlew -q bootJar -x test
+# Build output goes to stderr: over stdio, stdout belongs to the MCP protocol.
+./gradlew -q bootJar -x test >&2
 
 # Prefer the Spring Boot executable jar (exclude the "-plain" classifier jar)
 JAR_FILE=$(ls -1 build/libs/*-SNAPSHOT.jar 2>/dev/null | grep -v -- '-plain' | head -n1 || true)
@@ -26,10 +29,7 @@ if [[ -z "${JAR_FILE}" || ! -f "${JAR_FILE}" ]]; then
   exit 1
 fi
 
-# Allow override of transport (default stdio)
-MCP_TRANSPORT_PROP="--mcp.transport=${MCP_TRANSPORT:-stdio}"
-
 exec java ${JAVA_OPTS:-} -jar "$JAR_FILE" \
   ${SPRING_PROFILES_ACTIVE:+--spring.profiles.active=${SPRING_PROFILES_ACTIVE}} \
   --spring.main.banner-mode=off \
-  ${MCP_TRANSPORT_PROP} "$@"
+  "$@"

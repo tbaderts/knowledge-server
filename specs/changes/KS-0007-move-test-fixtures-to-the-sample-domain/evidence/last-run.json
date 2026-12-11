@@ -1,0 +1,30 @@
+{
+  "ranAt": "2026-12-11T13:56:12.423Z",
+  "result": "pass",
+  "modules": [
+    "kb-server",
+    "kb-explorer"
+  ],
+  "fingerprint": "4cf2dccf4264a694",
+  "policy": {
+    "errors": [],
+    "warnings": [],
+    "scope": "changes since main (merge-base cf829168)"
+  },
+  "commands": [
+    {
+      "module": "kb-server",
+      "command": "./gradlew check",
+      "exitCode": 0,
+      "seconds": 45,
+      "log": "evidence/kb-server-1.log"
+    },
+    {
+      "module": "kb-explorer",
+      "command": "npm test",
+      "exitCode": 0,
+      "seconds": 10,
+      "log": "evidence/kb-explorer-1.log"
+    }
+  ]
+}

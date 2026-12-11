@@ -106,6 +106,37 @@ test('component not linked is reported', () => {
   // a link outside the Components section does not count
   has(check({ 'README.md': (s) => s.replace('| [comp-a](comp-a/) | a component |\n', '').replace('## Overview\n', '## Overview\n\n[comp-a](comp-a/)\n') }),
     'README.md', 'COMPONENT-LINKS', 'comp-a');
+  // a module without cwd is checked by its name alone, with the message as before KS-0010
+  const r = check({
+    'specs/config.json': JSON.stringify({ modules: { 'comp-a': {} } }),
+    'README.md': replaceIn('| [comp-a](comp-a/) | a component |\n', ''),
+  });
+  assert.deepEqual(r.errors.filter((e) => e.rule === 'COMPONENT-LINKS').map((e) => e.message),
+    ['the Components section does not link comp-a/']);
+});
+
+// KS-0010: a module may live in another folder (`cwd`), e.g. docs-check in tools/docs-check.
+const withTooling = (cwd, link) => ({
+  'specs/config.json': JSON.stringify({ modules: { 'comp-a': { cwd: 'comp-a' }, tooling: { cwd } } }),
+  'README.md': replaceIn('| [comp-a](comp-a/) | a component |\n',
+    `| [comp-a](comp-a/) | a component |\n${link ? `| [tooling](${link}) | a tool |\n` : ''}`),
+});
+
+test('component linked by its cwd folder passes', () => {
+  none(check(withTooling('tools/tooling', 'tools/tooling/')), 'COMPONENT-LINKS');
+  none(check(withTooling('./tools/tooling/', 'tools/tooling/README.md')), 'COMPONENT-LINKS');
+  // the module name still counts when the folder of that name is linked
+  none(check(withTooling('tools/tooling', 'tooling/')), 'COMPONENT-LINKS');
+});
+
+test('component linked by neither name nor cwd is reported', () => {
+  has(check(withTooling('tools/tooling', null)), 'README.md', 'COMPONENT-LINKS', 'tools/tooling/');
+  has(check(withTooling('tools/tooling', 'tools/other/')), 'README.md', 'COMPONENT-LINKS', 'tooling/');
+  // a cwd of the repository root or outside it does not stand in for a link
+  has(check(withTooling('.', 'README.md')), 'README.md', 'COMPONENT-LINKS', 'tooling/');
+  // a Windows drive path is not a repository folder either: the finding names only the module
+  const drive = check(withTooling('C:/tools/tooling', null)).errors.filter((e) => e.rule === 'COMPONENT-LINKS');
+  assert.deepEqual(drive.map((e) => e.message), ['the Components section does not link tooling/']);
 });
 
 test('too few SVGs is reported', () => {
@@ -185,4 +216,52 @@ test('port must match source', () => {
   has(check({ 'docker-compose.yml': replaceIn('SERVER_PORT:-8091', 'SERVER_PORT:-9091') }), 'README.md', 'PORT', '9091');
   has(check({ 'comp-a/README.md': replaceIn('| HTTP port | `8091` |\n', '') }), 'comp-a/README.md', 'PORT', 'no match');
   has(check({ 'docker-compose.yml': null }), 'README.md', 'PORT', 'docker-compose.yml');
+});
+
+test('license text must equal the MIT text', () => {
+  // line endings and trailing whitespace do not matter
+  none(check({ LICENSE: (s) => s.replace(/\n/g, '  \r\n') }));
+  has(check({ LICENSE: replaceIn('free of charge', 'for a fee') }), 'LICENSE', 'LICENSE', 'line 5');
+  has(check({ LICENSE: replaceIn('Fixture Holder', 'Someone Else') }), 'LICENSE', 'LICENSE', 'line 3');
+  has(check({ LICENSE: (s) => s + '\nExtra terms apply.\n' }), 'LICENSE', 'LICENSE', 'differs');
+  has(check({ LICENSE: null }), 'LICENSE', 'LICENSE', 'does not exist');
+});
+
+test('license section must link LICENSE', () => {
+  has(check({ 'README.md': replaceIn('## License', '## Licence terms') }), 'README.md', 'SECTIONS', 'License');
+  has(check({ 'README.md': replaceIn('[MIT](LICENSE)', 'MIT') }), 'README.md', 'SECTIONS', 'does not link LICENSE');
+  // a link to LICENSE elsewhere in the README does not count
+  has(check({ 'README.md': (s) => s.replace('[MIT](LICENSE)', 'MIT').replace('## Overview\n', '## Overview\n\n[licence](LICENSE)\n') }),
+    'README.md', 'SECTIONS', 'does not link LICENSE');
+});
+
+test('missing or changed LICENSE fails the CLI', () => {
+  const missing = cli({ LICENSE: null });
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /^ERROR LICENSE \[LICENSE\]: LICENSE does not exist$/m);
+  assert.match(missing.stdout, /^ERROR README\.md \[LINKS\]: broken link: LICENSE$/m);
+  const changed = cli({ LICENSE: replaceIn('MERCHANTABILITY', 'MERCHANTABILITY OR TITLE') });
+  assert.equal(changed.status, 1);
+  assert.match(changed.stdout, /^ERROR LICENSE \[LICENSE\]: LICENSE differs from the MIT text at line \d+/m);
+  const noSection = cli({ 'README.md': (s) => s.replace(/\n## License\n[\s\S]*$/, '\n') });
+  assert.equal(noSection.status, 1);
+  assert.match(noSection.stdout, /^ERROR README\.md \[SECTIONS\]: missing section "## License"$/m);
+});
+
+test('a license spdx other than MIT is a configuration error', () => {
+  const dir = tree({ 'docs-check.config.json': (s) => s.replace('"spdx": "MIT"', '"spdx": "GPL-3.0"') });
+  try {
+    const run = spawnSync(process.execPath, [CLI, '--root', dir, '--config', join(dir, 'docs-check.config.json')], { encoding: 'utf8' });
+    assert.equal(run.status, 2, run.stdout + run.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a sectionLinks entry not listed in sections still requires the section', () => {
+  const r = check({
+    'docs-check.config.json': (s) => s.replace('"Development", "License"]', '"Development"]'),
+    'README.md': (s) => s.replace(/\n## License\n[\s\S]*$/, '\n'),
+  });
+  has(r, 'README.md', 'SECTIONS', 'missing section "## License"');
 });

@@ -25,8 +25,22 @@
 
 ## Tasks
 
-<!-- FILL: the task list -->
+- [x] **T-1** Write StdioTransportTest and TransportProfilesTest; see them fail on today's configuration (AC-1, AC-2, AC-3)
+  - files: kb-server/src/test/java/io/kbserver/StdioTransportTest.java, kb-server/src/test/java/io/kbserver/TransportProfilesTest.java
+  - verify: `cd kb-server && ./gradlew test --tests 'io.kbserver.StdioTransportTest' --tests 'io.kbserver.TransportProfilesTest'` fails: no stdio answer, stdio not true by default, mcp.transport/MCP_TRANSPORT found
+- [x] **T-2** Enable stdio in the default profile, disable it in local, dev and test, remove mcp.transport (AC-1, AC-2, AC-3)
+  - files: kb-server/src/main/resources/application.yml, kb-server/src/main/resources/application-local.yml, kb-server/src/main/resources/application-dev.yml, kb-server/src/test/resources/application-test.yml
+  - verify: `cd kb-server && ./gradlew test --tests 'io.kbserver.StdioTransportTest' --tests 'io.kbserver.TransportProfilesTest.profilesChooseTheTransport'` passes
+- [x] **T-3** Remove MCP_TRANSPORT from run-server.sh and run-server.ps1 and update their comments (AC-3, AC-4)
+  - files: kb-server/run-server.sh, kb-server/run-server.ps1
+  - verify: `cd kb-server && ./gradlew test --tests 'io.kbserver.TransportProfilesTest'` passes
+- [x] **T-4** Update the kb-server README (Profiles, Run) (AC-4)
+  - files: kb-server/README.md
+  - verify: `node tools/docs-check/docs-check.mjs` reports 0 errors
+- [x] **T-5** Run the full suite and spec verify (AC-5)
+  - files: (none)
+  - verify: `cd kb-server && ./gradlew cleanTest` then `node specs/tools/spec.mjs verify KS-0009` exits 0, with 229 earlier tests plus the new ones
 
 ## Notes
 
-<!-- Optional: sequencing constraints, tasks added during implementation and why. -->
+- Baseline before T-1: kb-server 229 tests (after KS-0008).

@@ -3,6 +3,11 @@ spring:
     # Enable web server for local development and KB Explorer
     web-application-type: reactive
     banner-mode: console
+  # MCP over HTTP at /mcp; stdin is not read
+  ai:
+    mcp:
+      server:
+        stdio: false
   # Optional: import environment variables from .env file
   config:
     import: "optional:file:.env[.properties]"

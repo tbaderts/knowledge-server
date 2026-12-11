@@ -15,11 +15,11 @@ class FrontMatterTest {
     private static final String DOC = """
             ---
             type: Capability
-            title: "Order Capture"
-            tags: [orders, capture]
+            title: "Loan Checkout"
+            tags: [loans, checkout]
             # a YAML comment, not a heading
             ---
-            # Order Capture
+            # Loan Checkout
 
             Body text.
             """;
@@ -30,14 +30,14 @@ class FrontMatterTest {
 
         assertTrue(fm.present());
         assertEquals("Capability", fm.data().get("type"));
-        assertEquals(List.of("orders", "capture"), fm.data().get("tags"));
+        assertEquals(List.of("loans", "checkout"), fm.data().get("tags"));
         assertEquals(6, fm.endLine());
 
         String blanked = fm.blankedContent();
         assertEquals(DOC.split("\n", -1).length, blanked.split("\n", -1).length);
         assertFalse(blanked.contains("type:"));
         assertFalse(blanked.contains("# a YAML comment"));
-        assertTrue(blanked.split("\n", -1)[6].startsWith("# Order Capture"));
+        assertTrue(blanked.split("\n", -1)[6].startsWith("# Loan Checkout"));
     }
 
     @Test

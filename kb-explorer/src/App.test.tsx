@@ -33,8 +33,8 @@ const meta = (path: string, title: string): DocMeta => ({
 });
 
 const DOCS = [
-  meta('sample/domain/concepts/order-lifecycle.md', 'Order Lifecycle'),
-  meta('sample/domain/model/execution.md', 'Execution'),
+  meta('sample/domain/concepts/loan-lifecycle.md', 'Loan Lifecycle'),
+  meta('sample/domain/model/checkout.md', 'Checkout'),
 ];
 const hit = (path: string): HybridSearchHit => ({ path, keywordScore: 0.9, semanticScore: 0, hybridScore: 0.9, snippet: 'a snippet', matchType: 'keyword' });
 
@@ -79,7 +79,7 @@ describe('KB explorer', () => {
     expect(screen.getByRole('contentinfo').textContent).toContain('KB Explorer · knowledge-server');
     expect(screen.queryByRole('button', { name: /toggle theme/i })).toBeNull();
     expect(document.documentElement.classList.contains('dark')).toBe(true);
-    await screen.findByText('Order Lifecycle');
+    await screen.findByText('Loan Lifecycle');
   });
 
   it('search bar is one compact row without emoji', async () => {
@@ -97,21 +97,21 @@ describe('KB explorer', () => {
 
   it('switching mode re-runs the search', async () => {
     renderApp();
-    await screen.findByText('Order Lifecycle');
-    fireEvent.change(screen.getByLabelText('Filter by tag'), { target: { value: 'fix' } });
+    await screen.findByText('Loan Lifecycle');
+    fireEvent.change(screen.getByLabelText('Filter by tag'), { target: { value: 'fees' } });
     await search('lifecycle');
-    expect(api.searchKeyword).toHaveBeenCalledWith('lifecycle', 20, { type: '', tag: 'fix', repository: '' });
+    expect(api.searchKeyword).toHaveBeenCalledWith('lifecycle', 20, { type: '', tag: 'fees', repository: '' });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Semantic' }));
     });
-    expect(api.searchSemantic).toHaveBeenCalledWith('lifecycle', 20, { type: '', tag: 'fix', repository: '' });
+    expect(api.searchSemantic).toHaveBeenCalledWith('lifecycle', 20, { type: '', tag: 'fees', repository: '' });
     await waitFor(() => expect(screen.getAllByTestId('search-result')).toHaveLength(1));
     expect(screen.getByRole('button', { name: 'Semantic' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('opening a result keeps the results', async () => {
     renderApp();
-    await screen.findByText('Order Lifecycle');
+    await screen.findByText('Loan Lifecycle');
     await search('lifecycle');
     const results = await screen.findAllByTestId('search-result');
     expect(results).toHaveLength(2);
@@ -126,7 +126,7 @@ describe('KB explorer', () => {
     expect(screen.getAllByTestId('search-result')).toHaveLength(2);
     expect(api.searchKeyword).toHaveBeenCalledTimes(1); // no new request
     api.searchKeyword.mockResolvedValueOnce([{ path: DOCS[1].path, score: 50, snippet: '' }]);
-    await search('execution');
+    await search('checkout');
     await waitFor(() => expect(screen.getAllByTestId('search-result')).toHaveLength(1));
   });
 
@@ -134,7 +134,7 @@ describe('KB explorer', () => {
     // The API's scores are rank-fusion values (about 1/61), not percentages
     api.searchKeyword.mockResolvedValueOnce(DOCS.map((d, i) => ({ path: d.path, score: 1 / (61 + i), snippet: '' })));
     renderApp();
-    await screen.findByText('Order Lifecycle');
+    await screen.findByText('Loan Lifecycle');
     await search('lifecycle');
     const results = await screen.findAllByTestId('search-result');
     expect(results.map((r) => within(r).getByTestId('result-rank').textContent)).toEqual(['#1', '#2']);
@@ -150,7 +150,7 @@ describe('KB explorer', () => {
 
   it('slash focuses search, Esc clears it', async () => {
     renderApp();
-    await screen.findByText('Order Lifecycle');
+    await screen.findByText('Loan Lifecycle');
     const notPrevented = fireEvent.keyDown(document.body, { key: '/' });
     expect(notPrevented).toBe(false); // default prevented: the "/" is not typed into the search box
     expect(document.activeElement).toBe(searchInput());
@@ -178,7 +178,7 @@ describe('KB explorer', () => {
     let answer!: (hits: { path: string; score: number; snippet: string }[]) => void;
     api.searchKeyword.mockReturnValueOnce(new Promise((r) => (answer = r)));
     renderApp();
-    await screen.findByText('Order Lifecycle');
+    await screen.findByText('Loan Lifecycle');
     await search('lifecycle');
     const pane = screen.getByRole('region', { name: 'Search results' });
     expect(within(pane).getByRole('status').textContent).toMatch(/Searching/);
@@ -187,7 +187,7 @@ describe('KB explorer', () => {
     expect(document.querySelectorAll('[class*="absolute"][class*="inset-0"]')).toHaveLength(0);
     // and the rest stays usable: the tree still opens a document while the search is pending
     await act(async () => {
-      fireEvent.click(within(tree()).getByText('Execution'));
+      fireEvent.click(within(tree()).getByText('Checkout'));
     });
     await screen.findByText(`Body of ${DOCS[1].path}.`);
     expect(searchInput().disabled).toBe(false);
@@ -197,7 +197,7 @@ describe('KB explorer', () => {
   it('a failed search shows an inline error', async () => {
     api.searchKeyword.mockRejectedValueOnce(new Error('Search failed with HTTP 503'));
     renderApp();
-    await screen.findByText('Order Lifecycle');
+    await screen.findByText('Loan Lifecycle');
     await search('lifecycle');
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toMatch(/Search failed/);
@@ -232,22 +232,22 @@ describe('existing behaviour still works', () => {
     window.HTMLElement.prototype.scrollIntoView = vi.fn(function (this: HTMLElement) {
       scrolled.push(this.id);
     });
-    api.readDocument.mockResolvedValueOnce({ path: DOCS[0].path, content: '# Lifecycle\n\n## Order States\n\nNEW, LIVE, FILLED.', totalLength: 1, from: 0, to: 1 });
-    window.history.replaceState(null, '', `/?doc=${encodeURIComponent(DOCS[0].path)}#order-states`);
+    api.readDocument.mockResolvedValueOnce({ path: DOCS[0].path, content: '# Lifecycle\n\n## Loan States\n\nACTIVE, OVERDUE, RETURNED.', totalLength: 1, from: 0, to: 1 });
+    window.history.replaceState(null, '', `/?doc=${encodeURIComponent(DOCS[0].path)}#loan-states`);
     renderApp();
-    await screen.findByText('NEW, LIVE, FILLED.');
-    await waitFor(() => expect(scrolled).toContain('order-states'));
+    await screen.findByText('ACTIVE, OVERDUE, RETURNED.');
+    await waitFor(() => expect(scrolled).toContain('loan-states'));
   });
 
   it('Back/Forward show the document the URL names', async () => {
     renderApp();
-    const first = await within(tree()).findByText('Order Lifecycle');
+    const first = await within(tree()).findByText('Loan Lifecycle');
     await act(async () => {
       fireEvent.click(first);
     });
     await screen.findByText(`Body of ${DOCS[0].path}.`);
     await act(async () => {
-      fireEvent.click(within(tree()).getByText('Execution'));
+      fireEvent.click(within(tree()).getByText('Checkout'));
     });
     await screen.findByText(`Body of ${DOCS[1].path}.`);
     expect(new URLSearchParams(window.location.search).get('doc')).toBe(DOCS[1].path);
@@ -266,13 +266,13 @@ describe('existing behaviour still works', () => {
 
   it('Back after opening a search result still offers the kept results', async () => {
     renderApp();
-    await screen.findByText('Order Lifecycle');
+    await screen.findByText('Loan Lifecycle');
     await search('lifecycle');
     await act(async () => {
       fireEvent.click((await screen.findAllByTestId('search-result'))[0]);
     });
     await act(async () => {
-      fireEvent.click(within(tree()).getByText('Execution'));
+      fireEvent.click(within(tree()).getByText('Checkout'));
     });
     await act(async () => {
       window.history.back();
@@ -283,7 +283,7 @@ describe('existing behaviour still works', () => {
 
   it('the table of contents lists the sections and the links panel opens a linked document', async () => {
     api.listSections.mockResolvedValue([
-      { title: 'Order States', level: 2, lineNumber: 3 },
+      { title: 'Loan States', level: 2, lineNumber: 3 },
       { title: 'Terminal States', level: 3, lineNumber: 9 },
     ]);
     api.getLinks.mockResolvedValue({ outgoing: [{ target: DOCS[1].path, exists: true }, { target: 'sample/gone.md', exists: false }], backlinks: [] });
@@ -293,13 +293,13 @@ describe('existing behaviour still works', () => {
 
     const toc = await within(pageAside()).findByRole('navigation');
     expect(within(toc).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-      ['Order States', '#order-states'],
+      ['Loan States', '#loan-states'],
       ['Terminal States', '#terminal-states'],
     ]);
     expect(within(pageAside()).getByText('gone.md').className).toContain('line-through');
 
     await act(async () => {
-      fireEvent.click(await within(pageAside()).findByRole('button', { name: 'Execution' }));
+      fireEvent.click(await within(pageAside()).findByRole('button', { name: 'Checkout' }));
     });
     await screen.findByText(`Body of ${DOCS[1].path}.`);
     expect(api.readDocument).toHaveBeenCalledWith(DOCS[1].path);
@@ -308,8 +308,8 @@ describe('existing behaviour still works', () => {
   it('the relations panel opens a related document', async () => {
     api.getRelations.mockImplementation(async (path: string) =>
       path === DOCS[0].path
-        ? { names: [], outgoing: [{ relation: 'depends on', target: DOCS[1].path, title: 'Execution', targetText: 'execution' }], incoming: [] }
-        : { names: [], outgoing: [], incoming: [{ relation: 'depends on', source: DOCS[0].path, title: 'Order Lifecycle' }] },
+        ? { names: [], outgoing: [{ relation: 'depends on', target: DOCS[1].path, title: 'Checkout', targetText: 'checkout' }], incoming: [] }
+        : { names: [], outgoing: [], incoming: [{ relation: 'depends on', source: DOCS[0].path, title: 'Loan Lifecycle' }] },
     );
     window.history.replaceState(null, '', `/?doc=${encodeURIComponent(DOCS[0].path)}`);
     renderApp();
@@ -317,7 +317,7 @@ describe('existing behaviour still works', () => {
     await within(pageAside()).findByRole('heading', { name: 'Relations (1)' });
 
     await act(async () => {
-      fireEvent.click(within(pageAside()).getByRole('button', { name: 'Execution' }));
+      fireEvent.click(within(pageAside()).getByRole('button', { name: 'Checkout' }));
     });
     await screen.findByText(`Body of ${DOCS[1].path}.`);
     expect(new URLSearchParams(window.location.search).get('doc')).toBe(DOCS[1].path);
@@ -351,7 +351,7 @@ describe('existing behaviour still works', () => {
     });
     api.getRelations.mockResolvedValue({
       names: ['Fines'],
-      outgoing: [{ relation: 'depends on', target: DOCS[1].path, title: 'Execution', targetText: 'execution' }],
+      outgoing: [{ relation: 'depends on', target: DOCS[1].path, title: 'Checkout', targetText: 'checkout' }],
       incoming: [],
     });
     window.history.replaceState(null, '', `/?doc=${encodeURIComponent(DOCS[0].path)}`);
@@ -365,7 +365,7 @@ describe('existing behaviour still works', () => {
   });
 
   it('a document without an OKF type still shows its other names', async () => {
-    const plain: DocMeta = { ...DOCS[0], okf: { title: 'Order Lifecycle', tags: [] } as unknown as DocMeta['okf'] };
+    const plain: DocMeta = { ...DOCS[0], okf: { title: 'Loan Lifecycle', tags: [] } as unknown as DocMeta['okf'] };
     api.listDocuments.mockResolvedValue([plain, DOCS[1]]);
     api.getRelations.mockResolvedValue({ names: ['Fines'], outgoing: [], incoming: [] });
     window.history.replaceState(null, '', `/?doc=${encodeURIComponent(plain.path)}`);
@@ -391,14 +391,14 @@ describe('existing behaviour still works', () => {
 
   it('a failed relations request leaves the document, contents and links in place', async () => {
     api.getRelations.mockRejectedValue(new Error('Failed to load relations'));
-    api.listSections.mockResolvedValue([{ title: 'Order States', level: 2, lineNumber: 3 }]);
+    api.listSections.mockResolvedValue([{ title: 'Loan States', level: 2, lineNumber: 3 }]);
     api.getLinks.mockResolvedValue({ outgoing: [{ target: DOCS[1].path, exists: true }], backlinks: [] });
     window.history.replaceState(null, '', `/?doc=${encodeURIComponent(DOCS[0].path)}`);
     renderApp();
     await screen.findByText(`Body of ${DOCS[0].path}.`);
     const toc = await within(pageAside()).findByRole('navigation');
-    expect(within(toc).getAllByRole('link').map((a) => a.textContent)).toEqual(['Order States']);
-    await within(pageAside()).findByRole('button', { name: 'Execution' });
+    expect(within(toc).getAllByRole('link').map((a) => a.textContent)).toEqual(['Loan States']);
+    await within(pageAside()).findByRole('button', { name: 'Checkout' });
     await waitFor(() => expect(api.getRelations).toHaveBeenCalled());
     expect(within(pageAside()).queryByRole('heading', { name: /Relations|Related from/ })).toBeNull();
     expect(screen.queryByText('Also known as:')).toBeNull();
@@ -407,7 +407,7 @@ describe('existing behaviour still works', () => {
 
   it('the tree switches between Types and Folders', async () => {
     renderApp();
-    await within(tree()).findByText('Order Lifecycle');
+    await within(tree()).findByText('Loan Lifecycle');
     const view = within(tree()).getByRole('group', { name: 'Tree view' });
     expect(within(view).getByRole('button', { name: /Types/ }).getAttribute('aria-pressed')).toBe('true');
     await act(async () => {
@@ -415,7 +415,7 @@ describe('existing behaviour still works', () => {
     });
     expect(within(view).getByRole('button', { name: /Folders/ }).getAttribute('aria-pressed')).toBe('true');
     expect(within(tree()).getByText('concepts')).toBeTruthy(); // folders are shown
-    expect(within(tree()).getByText('Order Lifecycle')).toBeTruthy();
+    expect(within(tree()).getByText('Loan Lifecycle')).toBeTruthy();
   });
 
   it('tree rows mark status and trust with compact labelled glyphs, not text pills', async () => {
@@ -424,32 +424,32 @@ describe('existing behaviour still works', () => {
       { ...DOCS[1], status: 'draft', okf: { ...DOCS[1].okf!, status: 'draft', trustTier: 'unverified' } },
     ]);
     renderApp();
-    const lifecycle = (await within(tree()).findByText('Order Lifecycle')).closest('button')!;
-    const execution = within(tree()).getByText('Execution').closest('button')!;
+    const lifecycle = (await within(tree()).findByText('Loan Lifecycle')).closest('button')!;
+    const checkout = within(tree()).getByText('Checkout').closest('button')!;
 
     // the glyphs carry the meaning for assistive tech and as a tooltip
     expect(within(lifecycle).getByRole('img', { name: 'Status: stable' }).getAttribute('title')).toBe('Status: stable');
     expect(within(lifecycle).getByRole('img', { name: 'Trust: human-reviewed' })).toBeTruthy();
-    expect(within(execution).getByRole('img', { name: 'Status: draft' })).toBeTruthy();
+    expect(within(checkout).getByRole('img', { name: 'Status: draft' })).toBeTruthy();
     // unverified is the default and gets no mark
-    expect(within(execution).queryByRole('img', { name: /Trust/ })).toBeNull();
+    expect(within(checkout).queryByRole('img', { name: /Trust/ })).toBeNull();
     // no words beside the title
     expect(within(lifecycle).queryByText('stable')).toBeNull();
-    expect(within(execution).queryByText('draft')).toBeNull();
+    expect(within(checkout).queryByText('draft')).toBeNull();
     expect(within(lifecycle).queryByText('Human-reviewed')).toBeNull();
   });
 
   it('a status filter narrows the tree', async () => {
     api.listDocuments.mockResolvedValue([DOCS[0], { ...DOCS[1], status: 'draft', okf: { ...DOCS[1].okf!, status: 'draft' } }]);
     renderApp();
-    await within(tree()).findByText('Execution');
+    await within(tree()).findByText('Checkout');
     const draft = within(tree()).getByRole('button', { name: 'draft' });
     await act(async () => {
       fireEvent.click(draft);
     });
     expect(draft.getAttribute('aria-pressed')).toBe('true');
-    expect(within(tree()).getByText('Execution')).toBeTruthy();
-    expect(within(tree()).queryByText('Order Lifecycle')).toBeNull();
+    expect(within(tree()).getByText('Checkout')).toBeTruthy();
+    expect(within(tree()).queryByText('Loan Lifecycle')).toBeNull();
   });
 });
 
@@ -465,7 +465,7 @@ describe('KB explorer with several knowledge repositories', () => {
 
   it('shows a section per repository in the folder view, unavailable ones disabled', async () => {
     renderApp();
-    await screen.findByText('Order Lifecycle');
+    await screen.findByText('Loan Lifecycle');
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Folders/ }));
     });
@@ -479,7 +479,7 @@ describe('KB explorer with several knowledge repositories', () => {
 
   it('searches one repository when it is chosen in the repository filter', async () => {
     renderApp();
-    await screen.findByText('Order Lifecycle');
+    await screen.findByText('Loan Lifecycle');
     const select = await screen.findByLabelText('Filter by repository');
     expect(within(select).queryByRole('option', { name: 'ghost' })).toBeNull();
     fireEvent.change(select, { target: { value: 'handbook' } });

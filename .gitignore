@@ -7,6 +7,13 @@ logs/
 node_modules/
 dist/
 
+# Python tooling (tools/agent-evals)
+.venv/
+__pycache__/
+.pytest_cache/
+mlruns/
+mlflow.db
+
 # Local configuration (may hold secrets)
 .env
 

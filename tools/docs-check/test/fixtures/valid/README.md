@@ -34,3 +34,7 @@ Any client.
 ## Development
 
 Run the tests.
+
+## License
+
+[MIT](LICENSE) © 2026 Fixture Holder.

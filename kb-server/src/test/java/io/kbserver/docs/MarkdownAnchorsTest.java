@@ -12,7 +12,7 @@ class MarkdownAnchorsTest {
     @Test
     void slugifiesLikeGithub() {
         assertEquals("state-transitions", MarkdownAnchors.slugify("State Transitions"));
-        assertEquals("3-order-entity-specification", MarkdownAnchors.slugify("3. Order Entity Specification"));
+        assertEquals("3-loan-entity-specification", MarkdownAnchors.slugify("3. Loan Entity Specification"));
         assertEquals("error-paths-and-edge-cases", MarkdownAnchors.slugify("Error Paths and Edge Cases"));
         assertEquals("whats-new", MarkdownAnchors.slugify("What's New?"));
         assertEquals("a-b", MarkdownAnchors.slugify("A & B")); // '&' stripped, whitespace runs collapse

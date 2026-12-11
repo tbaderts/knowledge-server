@@ -13,6 +13,9 @@ spring:
     mcp:
       server:
         protocol: STREAMABLE
+        # Default profile: MCP over stdio (stdin/stdout), what an MCP client starts as a subprocess.
+        # The local and dev profiles switch it off and serve /mcp over HTTP instead.
+        stdio: true
     ollama:
       base-url: http://localhost:11434
       embedding:
@@ -25,9 +28,6 @@ spring:
 
 server:
   port: 8091
-
-mcp:
-  transport: stdio
 
 # Knowledge repositories: each has a name (the prefix of every document path it serves, e.g.
 # "sample/index.md") and a directory (absolute, or relative to the working directory). A directory

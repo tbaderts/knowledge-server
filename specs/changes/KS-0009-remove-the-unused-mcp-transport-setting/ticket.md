@@ -2,11 +2,11 @@
 id: KS-0009
 title: Remove the unused MCP transport setting
 type: fix
-status: proposal
+status: done
 awaiting:
 autopilot: false
 modules: [kb-server]
-approvals: []
+approvals: [proposal]
 owner: Toni Badertscher
 created: 2026-12-11
 blocked_from:
@@ -25,3 +25,15 @@ Follow-up of KS-0005. mcp.transport in application.yml and the MCP_TRANSPORT swi
 ## Log
 
 - 2026-12-11 created
+- 2026-12-11 15:16 — autopilot on
+- 2026-12-11 15:18 — proposal gate passed; awaiting human approval
+- 2026-12-11 15:41 — proposal approved by Toni Badertscher
+- 2026-12-11 15:41 — proposal → design
+- 2026-12-11 15:43 — design → plan
+- 2026-12-11 15:43 — plan → implement
+- 2026-12-11 15:46 — autopilot switched off: no progress after 2 continuation prompts at stage implement
+- 2026-12-11 15:47 — verify run: pass
+- 2026-12-11 15:48 — implement → verify
+- 2026-12-11 15:55 — verify run: pass
+- 2026-12-11 15:56 — verify → done
+- 2026-12-11 15:56 — autopilot off

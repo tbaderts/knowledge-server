@@ -1,0 +1,22 @@
+{
+  "ranAt": "2026-12-11T15:55:49.003Z",
+  "result": "pass",
+  "modules": [
+    "kb-server"
+  ],
+  "fingerprint": "b95f12a4e8a9bb7a",
+  "policy": {
+    "errors": [],
+    "warnings": [],
+    "scope": "changes since main (merge-base cf829168)"
+  },
+  "commands": [
+    {
+      "module": "kb-server",
+      "command": "./gradlew check",
+      "exitCode": 0,
+      "seconds": 51,
+      "log": "evidence/kb-server-1.log"
+    }
+  ]
+}

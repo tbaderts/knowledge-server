@@ -2,9 +2,9 @@
 id: KS-0006
 title: Add an MIT license to the repository
 type: chore
-status: design
+status: done
 awaiting:
-autopilot: true
+autopilot: false
 modules: [kb-explorer]
 approvals: [proposal]
 owner: Toni Badertscher
@@ -30,3 +30,11 @@ we need to add licensing information for oms, knowledge-server & developer-cockp
 - 2026-12-11 11:47 — proposal gate passed; awaiting human approval
 - 2026-12-11 11:49 — proposal approved by Toni Badertscher
 - 2026-12-11 11:49 — proposal → design
+- 2026-12-11 11:50 — design → plan
+- 2026-12-11 11:50 — plan → implement
+- 2026-12-11 11:52 — verify run: pass
+- 2026-12-11 11:53 — implement → verify
+- 2026-12-11 11:54 — autopilot switched off: no progress after 2 continuation prompts at stage verify
+- 2026-12-11 11:56 — verify run: pass
+- 2026-12-11 11:56 — verify → done
+- 2026-12-11 11:56 — autopilot off

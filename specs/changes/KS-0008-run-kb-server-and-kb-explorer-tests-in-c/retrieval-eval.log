@@ -1,0 +1,4 @@
+RetrievalEvalTest after the index-order fix (2026-12-11T15:02:33Z, ./gradlew test --tests 'io.kbserver.index.RetrievalEvalTest' --rerun-tasks -i):
+  Queries: 13   recall@5: 1.000   MRR: 0.885   (floors 1.0 / 0.8)
+Baseline before the fix (2026-12-11, same command, recorded in design.md Context):
+  Queries: 13   recall@5: 1.000   MRR: 0.885   (floors 1.0 / 0.8)

@@ -15,19 +15,19 @@ vi.mock('../services/api', () => ({
 }));
 vi.mock('mermaid', () => ({ default: { initialize: vi.fn(), render: vi.fn(async () => ({ svg: '<svg></svg>' })) } }));
 
-const PATH = 'sample/domain/model/order-state.md';
+const PATH = 'sample/domain/model/loan-state.md';
 const CONTENT = [
-  '# Order State',
+  '# Loan State',
   '',
   '| From | Event | To |',
   '|---|---|---|',
-  '| NEW | accept | LIVE |',
-  '| LIVE | fill | FILLED |',
+  '| ACTIVE | expire | OVERDUE |',
+  '| OVERDUE | return | RETURNED |',
   '',
-  'Old name: ~~WORKING~~.',
+  'Old name: ~~ON_LOAN~~.',
   '',
-  '- [x] accepted',
-  '- [ ] filled',
+  '- [x] checked out',
+  '- [ ] returned',
 ].join('\n');
 
 function renderViewer() {
@@ -49,15 +49,15 @@ describe('DocumentViewer GitHub-flavoured Markdown', () => {
     expect(within(table).getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['From', 'Event', 'To']);
     const rows = within(table).getAllByRole('row').slice(1).map((tr) => within(tr).getAllByRole('cell').map((td) => td.textContent));
     expect(rows).toEqual([
-      ['NEW', 'accept', 'LIVE'],
-      ['LIVE', 'fill', 'FILLED'],
+      ['ACTIVE', 'expire', 'OVERDUE'],
+      ['OVERDUE', 'return', 'RETURNED'],
     ]);
     expect(screen.queryByText(/\|---\|/)).toBeNull();
   });
 
   it('renders strikethrough and task lists', async () => {
     renderViewer();
-    expect((await screen.findByText('WORKING')).tagName).toBe('DEL');
+    expect((await screen.findByText('ON_LOAN')).tagName).toBe('DEL');
     const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
     expect(boxes.map((b) => b.checked)).toEqual([true, false]);
   });

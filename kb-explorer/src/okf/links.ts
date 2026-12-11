@@ -17,7 +17,7 @@ const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
 /**
  * Resolves `href` found in the document at `currentPath` (a portable path such as
- * `sample/capabilities/order-capture.md`). Returns null for links that do not stay in
+ * `sample/capabilities/loan-checkout.md`). Returns null for links that do not stay in
  * the bundle.
  */
 export function resolveDocLink(currentPath: string, href: string): DocLink | null {
@@ -69,7 +69,7 @@ export function docFromLocation(search: string, hash: string): { path: string | 
   return { path, anchor: path ? anchor : undefined };
 }
 
-/** The deep link for a document, e.g. `?doc=sample%2Fdomain%2Forder.md#fields`. */
+/** The deep link for a document, e.g. `?doc=sample%2Fdomain%2Floan.md#fields`. */
 export function locationForDoc(path: string, anchor?: string): string {
   return `?${new URLSearchParams({ doc: path })}${anchor ? `#${anchor}` : ''}`;
 }

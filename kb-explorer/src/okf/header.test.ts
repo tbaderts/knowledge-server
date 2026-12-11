@@ -5,30 +5,30 @@ import { doc } from './fixtures.ts';
 
 test('builds the header with keys and classified sources', () => {
   const h = documentHeader(doc('functional-requirements/FR-001-accept.md', {
-    type: 'Requirement', title: 'Accept new orders', description: 'Creates orders.', status: 'draft',
-    trustTier: 'unverified', version: '1.0', updated: '2026-10-01T00:00:00Z', tags: ['functional', 'order-capture'],
-    id: 'FR-001', priority: 'must', implementation: 'implemented', capability: '/capabilities/order-capture.md',
-    sources: ['repo:order-service/src/main/java/Foo.java', '/domain/concepts/order-lifecycle.md', 'https://example.com', 'free text'],
+    type: 'Requirement', title: 'Check out a copy', description: 'Creates loans.', status: 'draft',
+    trustTier: 'unverified', version: '1.0', updated: '2026-10-01T00:00:00Z', tags: ['functional', 'loan-checkout'],
+    id: 'FR-001', priority: 'must', implementation: 'implemented', capability: '/capabilities/loan-checkout.md',
+    sources: ['repo:loan-service/src/main/java/Foo.java', '/domain/concepts/loan-lifecycle.md', 'https://example.com', 'free text'],
   }));
   assert.ok(h);
-  assert.equal(h.title, 'Accept new orders');
+  assert.equal(h.title, 'Check out a copy');
   assert.equal(h.type, 'Requirement');
   assert.equal(h.status, 'draft');
   assert.deepEqual(h.trust, { label: 'Unverified', tone: 'warning' });
   assert.equal(h.stale, false);
   assert.equal(h.version, '1.0');
   assert.equal(h.updated, '2026-10-01T00:00:00Z');
-  assert.deepEqual(h.tags, ['functional', 'order-capture']);
-  assert.equal(h.description, 'Creates orders.');
+  assert.deepEqual(h.tags, ['functional', 'loan-checkout']);
+  assert.equal(h.description, 'Creates loans.');
   assert.deepEqual(h.keys, [
     { label: 'Id', value: 'FR-001' },
     { label: 'Priority', value: 'must' },
     { label: 'Implementation', value: 'implemented' },
-    { label: 'Capability', value: '/capabilities/order-capture.md', path: 'sample/capabilities/order-capture.md' },
+    { label: 'Capability', value: '/capabilities/loan-checkout.md', path: 'sample/capabilities/loan-checkout.md' },
   ]);
   assert.deepEqual(h.sources, [
-    { kind: 'repo', path: 'order-service/src/main/java/Foo.java' },
-    { kind: 'doc', path: 'sample/domain/concepts/order-lifecycle.md' },
+    { kind: 'repo', path: 'loan-service/src/main/java/Foo.java' },
+    { kind: 'doc', path: 'sample/domain/concepts/loan-lifecycle.md' },
     { kind: 'url', href: 'https://example.com' },
     { kind: 'text', value: 'free text' },
   ]);

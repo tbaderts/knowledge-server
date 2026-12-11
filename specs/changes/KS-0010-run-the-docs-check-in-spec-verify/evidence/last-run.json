@@ -1,0 +1,37 @@
+{
+  "ranAt": "2026-12-11T18:58:44.912Z",
+  "result": "pass",
+  "modules": [
+    "kb-server",
+    "docs-check"
+  ],
+  "fingerprint": "a3e86dbcda7c2999",
+  "policy": {
+    "errors": [],
+    "warnings": [],
+    "scope": "changes since main (merge-base cf829168)"
+  },
+  "commands": [
+    {
+      "module": "kb-server",
+      "command": "./gradlew check",
+      "exitCode": 0,
+      "seconds": 50,
+      "log": "evidence/kb-server-1.log"
+    },
+    {
+      "module": "docs-check",
+      "command": "node docs-check.mjs --root ../..",
+      "exitCode": 0,
+      "seconds": 2,
+      "log": "evidence/docs-check-1.log"
+    },
+    {
+      "module": "docs-check",
+      "command": "npm test",
+      "exitCode": 0,
+      "seconds": 6,
+      "log": "evidence/docs-check-2.log"
+    }
+  ]
+}

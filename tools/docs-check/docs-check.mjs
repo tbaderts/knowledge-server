@@ -7,6 +7,7 @@
  * - MISSING          a required README does not exist
  * - SECTIONS         a required `##` section is missing (case-insensitive prefix match)
  * - COMPONENT-LINKS  the root README's Components section does not link every module of specs/config.json
+ *                    (its name or its `cwd` folder)
  * - SVG-COUNT        a README embeds fewer repository-local SVGs than required
  * - SVG-RULES        an embedded SVG is malformed, scriptable, references outside itself, embeds
  *                    raster data or would be unreadable in a dark theme
@@ -14,6 +15,10 @@
  * - RETIRED          a retired term appears in a live file
  * - TOOLS            the README's MCP tools table differs from the @Tool(name = "…") values in the code
  * - PORT             a port a README states differs from the one its source file configures
+ * - LICENSE          the licence file is missing or its text differs from the MIT text (KS-0006)
+ *
+ * A `root.sectionLinks` entry ({ "License": "LICENSE" }) also requires that README section to link
+ * the file; otherwise it is a SECTIONS finding.
  *
  * Usage: node tools/docs-check/docs-check.mjs [--root <dir>] [--config <file>]
  * Exit codes: 0 clean, 1 findings, 2 usage or configuration error.
@@ -122,6 +127,47 @@ function configRe(pattern) {
   return new RegExp(p, [...new Set(flags)].join(''));
 }
 
+// ---------------------------------------------------------------- licence
+
+/** The MIT License as published by choosealicense.com and SPDX (the text GitHub detects); `<copyright>` is the holder line. */
+const MIT_TEMPLATE = `MIT License
+
+<copyright>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.`;
+
+/** Lines without line-ending or trailing-whitespace differences, and without leading or trailing blank lines. */
+const normalisedLines = (text) => text.replace(/\r\n?/g, '\n').split('\n').map((l) => l.trimEnd()).join('\n').trim().split('\n');
+
+/** A configuration problem: the CLI exits 2. */
+export class ConfigError extends Error {}
+
+/** The first differing line (1-based) between `text` and the MIT text for `copyright`, or 0 when equal. */
+export function mitDifference(text, copyright) {
+  const want = normalisedLines(MIT_TEMPLATE.replace('<copyright>', copyright));
+  const got = normalisedLines(text);
+  for (let i = 0; i < Math.max(want.length, got.length); i++) {
+    if (want[i] !== got[i]) return i + 1;
+  }
+  return 0;
+}
+
 // ---------------------------------------------------------------- SVG
 
 const SKIP_BEFORE_DRAWING = new Set(['defs', 'style', 'title', 'desc', 'metadata']);
@@ -206,6 +252,17 @@ export function svgProblems(text) {
 
 // ---------------------------------------------------------------- repository check
 
+/** A module's folders for COMPONENT-LINKS (KS-0010): its name, and its `cwd` from specs/config.json
+ *  when that is another folder inside the repository (docs-check → tools/docs-check). */
+function moduleFolders(name, cwd) {
+  const folders = [name];
+  if (typeof cwd === 'string') {
+    const dir = posix.normalize(cwd.replace(/\\/g, '/')).replace(/^\.\//, '').replace(/\/+$/, '');
+    if (dir && dir !== '.' && dir !== '..' && !dir.startsWith('../') && !posix.isAbsolute(dir) && !/^[A-Za-z]:/.test(dir) && dir !== name) folders.push(dir);
+  }
+  return folders;
+}
+
 /** Run every rule over the repository at `root` with the given configuration. */
 export function checkRepo(root, config) {
   const errors = [];
@@ -252,12 +309,25 @@ export function checkRepo(root, config) {
       const md = read(file);
       checkSections(file, md, rootCfg.sections ?? []);
       checkSvgCount(file, md, rootCfg.minSvg ?? 0);
-      const modules = exists('specs/config.json') ? Object.keys(JSON.parse(read('specs/config.json')).modules ?? {}) : [];
+      for (const [name, target] of Object.entries(rootCfg.sectionLinks ?? {})) {
+        const section = sectionText(md, name, '2');
+        if (section === null) {
+          if (!(rootCfg.sections ?? []).some((s) => s.toLowerCase() === name.toLowerCase())) {
+            err(file, 'SECTIONS', `missing section "## ${name}"`);
+          }
+          continue; // otherwise the sections check already reports it
+        }
+        if (!linksOf(section).some((l) => resolveLink(file, l.target) === target)) {
+          err(file, 'SECTIONS', `the "## ${name}" section does not link ${target}`);
+        }
+      }
+      const modules = exists('specs/config.json') ? JSON.parse(read('specs/config.json')).modules ?? {} : {};
       const section = sectionText(md, 'Components', '2') ?? '';
       const linked = linksOf(section).map((l) => resolveLink(file, l.target)).filter(Boolean);
-      for (const mod of [...modules].sort()) {
-        if (!linked.some((p) => p === mod || p.startsWith(`${mod}/`))) {
-          err(file, 'COMPONENT-LINKS', `the Components section does not link ${mod}/`);
+      for (const [mod, settings] of Object.entries(modules).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+        const folders = moduleFolders(mod, settings?.cwd);
+        if (!linked.some((p) => folders.some((f) => p === f || p.startsWith(`${f}/`)))) {
+          err(file, 'COMPONENT-LINKS', `the Components section does not link ${folders.map((f) => `${f}/`).join(' or ')}`);
         }
       }
     }
@@ -331,6 +401,19 @@ export function checkRepo(root, config) {
     else if (configured !== stated) err(p.readme, 'PORT', `states port ${stated}, but ${p.source} configures ${configured}`);
   }
 
+  // Licence file.
+  const lic = config.license;
+  if (lic) {
+    if (lic.spdx !== 'MIT') throw new ConfigError(`license.spdx "${lic.spdx}" is not supported; only MIT is`);
+    if (!lic.copyright) throw new ConfigError('license.copyright is missing');
+    if (!exists(lic.file)) {
+      err(lic.file, 'LICENSE', `${lic.file} does not exist`);
+    } else {
+      const line = mitDifference(read(lic.file), lic.copyright);
+      if (line) err(lic.file, 'LICENSE', `${lic.file} differs from the MIT text at line ${line}`);
+    }
+  }
+
   errors.sort((a, b) => a.file.localeCompare(b.file) || a.rule.localeCompare(b.rule) || a.message.localeCompare(b.message));
   return { errors };
 }
@@ -348,7 +431,13 @@ function main(argv) {
   if (!existsSync(root) || !statSync(root).isDirectory()) { console.error(`docs-check: no such directory ${root}`); return 2; }
   let config;
   try { config = JSON.parse(readFileSync(opts.config, 'utf8')); } catch (e) { console.error(`docs-check: cannot read config ${opts.config}: ${e.message}`); return 2; }
-  const { errors } = checkRepo(root, config);
+  let errors;
+  try {
+    ({ errors } = checkRepo(root, config));
+  } catch (e) {
+    if (e instanceof ConfigError) { console.error(`docs-check: ${e.message}`); return 2; }
+    throw e;
+  }
   for (const e of errors) console.log(`ERROR ${e.file} [${e.rule}]: ${e.message}`);
   console.log(`docs-check: ${errors.length} error(s)`);
   return errors.length ? 1 : 0;

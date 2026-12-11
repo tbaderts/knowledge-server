@@ -1,0 +1,22 @@
+{
+  "ranAt": "2026-12-11T11:56:29.964Z",
+  "result": "pass",
+  "modules": [
+    "kb-explorer"
+  ],
+  "fingerprint": "fb2d87c03b70f1a3",
+  "policy": {
+    "errors": [],
+    "warnings": [],
+    "scope": "changes since main (merge-base cf829168)"
+  },
+  "commands": [
+    {
+      "module": "kb-explorer",
+      "command": "npm test",
+      "exitCode": 0,
+      "seconds": 19,
+      "log": "evidence/kb-explorer-1.log"
+    }
+  ]
+}

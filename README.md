@@ -48,6 +48,7 @@ review. How the engine works inside: [kb-server › Architecture](kb-server/READ
 | [kb-server](kb-server/) | MCP and REST server: indexing, hybrid search, relations (Java 25, Spring Boot, Spring AI, Lucene) | 8091 |
 | [kb-explorer](kb-explorer/) | Web UI for browsing and searching (React, Vite, Tailwind CSS) | 8097 |
 | [tools/docs-check](tools/docs-check/) | The documentation check that CI runs on this repository (Node.js) | — |
+| [tools/agent-evals](tools/agent-evals/) | Agent evals: an agent answers questions through kb-server over MCP, scored in MLflow by code checks and LLM judges (Python) | — |
 
 ## Quick start
 
@@ -63,7 +64,9 @@ docker compose up -d --build
 
 By default the stack serves the sample repository. Semantic search uses an Ollama on the Docker
 host (`ollama pull mxbai-embed-large`); without it, or with `EMBEDDINGS_ENABLED=false`, search runs
-BM25-only. OpenTelemetry export is off unless `OTLP_EXPORT_ENABLED=true`.
+BM25-only. OpenTelemetry export is off unless `OTLP_EXPORT_ENABLED=true`. For the
+[agent evals](tools/agent-evals/), `docker compose --profile evals up -d` also starts an MLflow
+tracking server with its UI on http://localhost:5000 (`MLFLOW_PORT`).
 
 To check the running stack end to end (exit code 0 means every check passed):
 
@@ -87,7 +90,7 @@ KB_REPO2_PATH=../wiki
 
 Leave `KB_REPO2_*` unset for a single repository. For a third, copy the second slot in
 `docker-compose.yml` (its two environment entries and its volume). `.env.example` also lists the
-host ports (`SERVER_PORT`, `UI_PORT`), the Ollama URL and the OTLP settings.
+host ports (`SERVER_PORT`, `UI_PORT`, and `MLFLOW_PORT` for the optional MLflow service), the Ollama URL and the OTLP settings.
 
 **Repositories.** A knowledge repository is a **name** and a **directory**. Every document is
 addressed as `<name>/<path within the directory>`, so citations from different repositories never
@@ -163,13 +166,28 @@ Every document is also an MCP resource (`kb://<repository>/<path>`), and two pro
 | kb-server (Java 25, Spring Boot) | `cd kb-server && ./gradlew check` | `./gradlew bootRun --args='--spring.profiles.active=local'` |
 | kb-explorer (React, Vite) | `cd kb-explorer && npm ci && npm test` | `npm run dev` (proxies `/api` to :8091) |
 | Documentation | `node tools/docs-check/docs-check.mjs` and `npm --prefix tools/docs-check test` | — |
+| Agent evals (Python, uv) | `cd tools/agent-evals && uv run pytest` | `uv run agent-evals` |
 
 - **Retrieval eval.** The kb-server tests include a retrieval eval (recall@5 and MRR over golden
   queries, BM25-only) against the sample repository. To evaluate your own repository with your own
   golden set, see [kb-server › Testing](kb-server/README.md#testing). The golden-set format is
   described in `kb-server/src/test/resources/retrieval-evals/golden-queries.yaml`.
+- **Agent evals.** The retrieval eval measures the index; the [agent evals](tools/agent-evals/)
+  measure what an agent does with the MCP tools. Claude answers the questions of a dataset through
+  kb-server, every run is traced in MLflow, and code checks (search then read, citations that
+  resolve, expected documents read, tool calls) and LLM judges (correctness, relevance,
+  groundedness) score it. They call a model, so they are run on demand, not in CI.
+- **Continuous integration.** The `tests` workflow (`.github/workflows/tests.yml`) runs
+  `./gradlew check` in kb-server and `npm ci` and `npm test` in kb-explorer on every push and pull
+  request, in two parallel jobs. A failing test fails the build.
 - **Documentation check.** [tools/docs-check](tools/docs-check/) checks the README structure, the
   diagrams, relative links, retired terms, the MCP tool list against the code and the stated ports
-  against the configuration. CI runs it on every push and pull request.
+  against the configuration. CI runs it on every push and pull request, and `spec verify` runs it
+  for every kb-server or kb-explorer ticket.
 - **Spec workflow.** Changes go through the spec-driven workflow in [specs](specs/README.md):
   tickets in `specs/changes/`, rules in `specs/policies/`.
+
+## License
+
+[MIT](LICENSE) © 2026 Toni Badertscher. You may use, copy, modify and distribute the code,
+provided the copyright notice and the licence text stay in copies.

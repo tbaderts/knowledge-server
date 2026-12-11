@@ -1,0 +1,45 @@
+# Module tests (KS-0008): kb-server `./gradlew check`, kb-explorer `npm ci` and `npm test`.
+# A failing test fails its job. CiWorkflowTest (kb-server) checks this file's structure.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  kb-server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: kb-server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - run: ./gradlew check
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kb-server-test-reports
+          path: kb-server/build/reports/tests/
+
+  kb-explorer:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: kb-explorer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: kb-explorer/package-lock.json
+      - run: npm ci
+      - run: npm test

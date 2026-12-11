@@ -25,22 +25,22 @@ class OkfMetadataTest {
     void derivesFieldsFromFrontMatter() {
         OkfMetadata m = derive("""
                 type: Requirement
-                title: "Accept new orders"
-                description: "Creates orders."
-                tags: [functional, order-capture]
+                title: "Check out a copy"
+                description: "Creates loans."
+                tags: [functional, loan-checkout]
                 status: draft
                 version: "2.0"
                 updated: "2026-10-01T00:00:00Z"
                 id: FR-001
                 priority: must
                 implementation: implemented
-                capability: /capabilities/order-capture.md
+                capability: /capabilities/loan-checkout.md
                 maturity: implemented""", LEGACY);
 
         assertEquals("Requirement", m.type());
-        assertEquals("Accept new orders", m.title());
-        assertEquals("Creates orders.", m.description());
-        assertEquals(List.of("functional", "order-capture"), m.tags());
+        assertEquals("Check out a copy", m.title());
+        assertEquals("Creates loans.", m.description());
+        assertEquals(List.of("functional", "loan-checkout"), m.tags());
         assertEquals("draft", m.status());
         assertEquals("Active", m.legacyStatus());
         assertEquals("2.0", m.version());
@@ -48,7 +48,7 @@ class OkfMetadataTest {
         assertEquals("FR-001", m.id());
         assertEquals("must", m.priority());
         assertEquals("implemented", m.implementation());
-        assertEquals("/capabilities/order-capture.md", m.capability());
+        assertEquals("/capabilities/loan-checkout.md", m.capability());
         assertEquals("implemented", m.maturity());
         assertEquals("unverified", m.trustTier());
     }
@@ -99,12 +99,12 @@ class OkfMetadataTest {
         OkfMetadata m = derive("""
                 type: X
                 sources:
-                  - resource: "repo:order-service/src/main/java/Foo.java"
+                  - resource: "repo:loan-service/src/main/java/Foo.java"
                     id: foo
-                  - resource: /capabilities/order-capture.md
+                  - resource: /capabilities/loan-checkout.md
                   - https://example.com/spec
                   - { id: no-resource }""", NO_LEGACY);
-        assertEquals(List.of("repo:order-service/src/main/java/Foo.java", "/capabilities/order-capture.md",
+        assertEquals(List.of("repo:loan-service/src/main/java/Foo.java", "/capabilities/loan-checkout.md",
                 "https://example.com/spec"), m.sources());
         assertEquals(List.of(), derive("type: X", NO_LEGACY).sources());
         assertEquals(List.of(), OkfMetadata.derive(FrontMatter.parse("# T\n"), LEGACY, NOW).sources());

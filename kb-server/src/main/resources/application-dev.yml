@@ -3,3 +3,8 @@ spring:
     # Override to enable web server for local development
     web-application-type: reactive
     banner-mode: console
+  # MCP over HTTP at /mcp; stdin is not read
+  ai:
+    mcp:
+      server:
+        stdio: false

@@ -1,0 +1,96 @@
+KS-0010 T-5 (AC-3): kb-server/README.md got a broken relative link appended; spec verify KS-0010 run (2026-12-11T18:53:35Z):
+
+Policy check (changes since main (merge-base cf829168)): PASS
+
+[kb-server] .\gradlew.bat check
+  exit 0 after 3s, log: specs/changes/KS-0010-run-the-docs-check-in-spec-verify/evidence/kb-server-1.log
+
+[docs-check] node docs-check.mjs --root ../..
+  exit 1 after 2s, log: specs/changes/KS-0010-run-the-docs-check-in-spec-verify/evidence/docs-check-1.log
+  | $ node docs-check.mjs --root ../..
+  | # cwd: tools/docs-check
+  | # started: 2026-12-11T18:53:39.408Z
+  | 
+  | ERROR kb-server/README.md [LINKS]: broken link: does-not-exist-ks0010.md
+  | docs-check: 1 error(s)
+  | 
+
+[docs-check] npm test
+  exit 1 after 11s, log: specs/changes/KS-0010-run-the-docs-check-in-spec-verify/evidence/docs-check-2.log
+  | # Subtest: CI workflow runs docs-check
+  | ok 24 - CI workflow runs docs-check
+  |   ---
+  |   duration_ms: 0.8564
+  |   type: 'test'
+  |   ...
+  | # Subtest: spec verify runs docs-check
+  | ok 25 - spec verify runs docs-check
+  |   ---
+  |   duration_ms: 0.5458
+  |   type: 'test'
+  |   ...
+  | # Subtest: each missing piece of the docs-check wiring is reported
+  | ok 26 - each missing piece of the docs-check wiring is reported
+  |   ---
+  |   duration_ms: 0.662
+  |   type: 'test'
+  |   ...
+  | # Subtest: package.json files declare MIT
+  | ok 27 - package.json files declare MIT
+  |   ---
+  |   duration_ms: 0.5422
+  |   type: 'test'
+  |   ...
+  | # Subtest: the licence rule stays configured
+  | ok 28 - the licence rule stays configured
+  |   ---
+  |   duration_ms: 0.26
+  |   type: 'test'
+  |   ...
+  | 1..28
+  | # tests 28
+  | # suites 0
+  | # pass 27
+  | # fail 1
+  | # cancelled 0
+  | # skipped 0
+  | # todo 0
+  | # duration_ms 4870.4265
+  | 
+
+verify: FAIL (evidence/last-run.json)
+spec verify exit code: 1
+
+--- evidence/docs-check-1.log:
+$ node docs-check.mjs --root ../..
+# cwd: tools/docs-check
+# started: 2026-12-11T18:53:39.408Z
+
+ERROR kb-server/README.md [LINKS]: broken link: does-not-exist-ks0010.md
+docs-check: 1 error(s)
+
+--- evidence/last-run.json result and commands:
+{
+ "result": "fail",
+ "modules": [
+  "kb-server",
+  "docs-check"
+ ],
+ "commands": [
+  {
+   "module": "kb-server",
+   "command": "./gradlew check",
+   "exitCode": 0
+  },
+  {
+   "module": "docs-check",
+   "command": "node docs-check.mjs --root ../..",
+   "exitCode": 1
+  },
+  {
+   "module": "docs-check",
+   "command": "npm test",
+   "exitCode": 1
+  }
+ ]
+}

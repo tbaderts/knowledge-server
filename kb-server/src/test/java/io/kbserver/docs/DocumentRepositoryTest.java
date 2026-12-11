@@ -42,13 +42,13 @@ class DocumentRepositoryTest {
         Files.writeString(tempDir.resolve("sub/concept.md"), """
                 ---
                 type: Capability
-                title: "Order Capture"
-                description: "Taking orders in."
-                tags: [orders]
+                title: "Loan Checkout"
+                description: "Lending copies out."
+                tags: [loans]
                 status: draft
                 maturity: implemented
                 ---
-                # Order Capture
+                # Loan Checkout
 
                 Body.
                 """);
@@ -86,9 +86,9 @@ class DocumentRepositoryTest {
 
             DocMeta concept = docs.stream().filter(d -> d.name().equals("concept.md")).findFirst().orElseThrow();
             assertThat(concept.okf().type()).isEqualTo("Capability");
-            assertThat(concept.okf().title()).isEqualTo("Order Capture");
-            assertThat(concept.okf().description()).isEqualTo("Taking orders in.");
-            assertThat(concept.okf().tags()).containsExactly("orders");
+            assertThat(concept.okf().title()).isEqualTo("Loan Checkout");
+            assertThat(concept.okf().description()).isEqualTo("Lending copies out.");
+            assertThat(concept.okf().tags()).containsExactly("loans");
             assertThat(concept.okf().maturity()).isEqualTo("implemented");
             assertThat(concept.okf().trustTier()).isEqualTo("unverified");
             assertThat(concept.status()).isEqualTo("draft");
@@ -137,7 +137,7 @@ class DocumentRepositoryTest {
         void readBodyBlanksFrontMatterKeepingLines() {
             String raw = repo.readContent("sub/concept.md");
             String body = repo.readBody("sub/concept.md");
-            assertThat(body).doesNotContain("type: Capability").contains("# Order Capture");
+            assertThat(body).doesNotContain("type: Capability").contains("# Loan Checkout");
             assertThat(body.split("\n", -1)).hasSameSizeAs(raw.split("\n", -1));
         }
 
@@ -228,16 +228,16 @@ class DocumentRepositoryTest {
         @BeforeEach
         void createMovedDoc() throws IOException {
             Files.createDirectories(tempDir.resolve("domain/concepts"));
-            Files.writeString(tempDir.resolve("domain/concepts/order-lifecycle.md"), """
+            Files.writeString(tempDir.resolve("domain/concepts/loan-lifecycle.md"), """
                     ---
                     type: Specification
-                    title: "Order Lifecycle"
-                    description: "States of an order."
-                    tags: [orders]
+                    title: "Loan Lifecycle"
+                    description: "States of a loan."
+                    tags: [loans]
                     status: draft
-                    aliases: [old-concepts/order-lifecycle]
+                    aliases: [old-concepts/loan-lifecycle]
                     ---
-                    # Order Lifecycle
+                    # Loan Lifecycle
 
                     Moved body.
                     """);
@@ -247,19 +247,19 @@ class DocumentRepositoryTest {
 
         @Test
         void resolvesFormerIdThroughAliases() {
-            for (String requested : List.of("old-concepts/order-lifecycle.md", "old-concepts/order-lifecycle",
-                    baseName + "/old-concepts/order-lifecycle.md")) {
+            for (String requested : List.of("old-concepts/loan-lifecycle.md", "old-concepts/loan-lifecycle",
+                    baseName + "/old-concepts/loan-lifecycle.md")) {
                 DocumentRepository.ResolvedDoc doc = moved.readResolved(requested);
-                assertThat(doc.path()).as(requested).isEqualTo(baseName + "/domain/concepts/order-lifecycle.md");
+                assertThat(doc.path()).as(requested).isEqualTo(baseName + "/domain/concepts/loan-lifecycle.md");
                 assertThat(doc.movedFrom()).as(requested).isEqualTo(requested);
                 assertThat(doc.content()).contains("Moved body.");
             }
-            assertThat(moved.readContent("old-concepts/order-lifecycle.md")).contains("Moved body.");
+            assertThat(moved.readContent("old-concepts/loan-lifecycle.md")).contains("Moved body.");
         }
 
         @Test
         void currentPathIsNotAMove() {
-            DocumentRepository.ResolvedDoc doc = moved.readResolved("domain/concepts/order-lifecycle.md");
+            DocumentRepository.ResolvedDoc doc = moved.readResolved("domain/concepts/loan-lifecycle.md");
             assertThat(doc.movedFrom()).isNull();
             assertThat(doc.content()).contains("Moved body.");
         }
@@ -274,7 +274,7 @@ class DocumentRepositoryTest {
         @Test
         void categoryFallsBackToTopLevelFolder() {
             DocMeta lifecycle = moved.listAll().stream()
-                    .filter(d -> d.name().equals("order-lifecycle.md")).findFirst().orElseThrow();
+                    .filter(d -> d.name().equals("loan-lifecycle.md")).findFirst().orElseThrow();
             assertThat(lifecycle.category()).isEqualTo("domain");
             DocMeta rootDoc = moved.listAll().stream()
                     .filter(d -> d.name().equals("readme.md")).findFirst().orElseThrow();

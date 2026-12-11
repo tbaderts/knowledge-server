@@ -1,0 +1,1070 @@
+KS-0008 Linux CI run, 2026-12-11T14:58:51Z
+commit base: cf82916 (plus the uncommitted working tree)
+snapshot: 325 files, 37 with CRLF stored as LF, 1 kept CRLF (eol=crlf); kb-server/gradlew mode 0o100755
+
+=== kb-server green: ./gradlew check (eclipse-temurin:25-jdk) ===
+-rwxr-xr-x 1 root root 8733 Jan  1  1970 gradlew
+openjdk version "25.0.5.1" 2026-11-17 LTS
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.7.0/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Task :compileJava
+Note: /work/kb-server/src/main/java/io/kbserver/kb/KbMcpFeaturesConfig.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :processResources
+> Task :classes
+> Task :compileTestJava
+> Task :processTestResources
+> Task :testClasses
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::loadLibrary has been called by io.netty.util.internal.NativeLibraryUtil in an unnamed module (file:/root/.gradle/caches/modules-2/files-2.1/io.netty/netty-common/4.2.15.Final/7222492c1af9c2d4d78d521eea340a619e242fda/netty-common-4.2.15.Final.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::arrayBaseOffset has been called by com.google.protobuf.UnsafeUtil (file:/root/.gradle/caches/modules-2/files-2.1/com.google.protobuf/protobuf-java/4.34.2/a0df183b985b193d7a0247029d04b14374c6cc35/protobuf-java-4.34.2.jar)
+WARNING: Please consider reporting this to the maintainers of class com.google.protobuf.UnsafeUtil
+WARNING: sun.misc.Unsafe::arrayBaseOffset will be removed in a future release
+> Task :test
+> Task :check
+
+[Incubating] Problems report is available at: file:///work/kb-server/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.7.0/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 39s
+5 actionable tasks: 5 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.7.0/userguide/configuration_cache_enabling.html
+JUnit totals: tests=229 failures=0 errors=0 skipped=1
+=== kb-server green: ./gradlew check: exit 0 ===
+
+=== kb-explorer green: npm ci && npm test (node:22) ===
+v22.24.0
+npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation
+
+added 487 packages, and audited 488 packages in 18s
+
+159 packages are looking for funding
+  run `npm fund` for details
+
+11 vulnerabilities (2 low, 7 moderate, 1 high, 1 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+
+> kb-explorer@0.0.0 test
+> node --test "src/**/*.test.ts" && node scripts/run-vitest.mjs
+
+TAP version 13
+# Subtest: builds the header with keys and classified sources
+ok 1 - builds the header with keys and classified sources
+  ---
+  duration_ms: 6.316919
+  type: 'test'
+  ...
+# Subtest: no header without front matter type
+ok 2 - no header without front matter type
+  ---
+  duration_ms: 0.416712
+  type: 'test'
+  ...
+# Subtest: stale only when okf.stale, with the date
+ok 3 - stale only when okf.stale, with the date
+  ---
+  duration_ms: 0.442962
+  type: 'test'
+  ...
+# Subtest: isTypingTarget: inputs, selects, textareas and contentEditable are typing targets
+ok 4 - isTypingTarget: inputs, selects, textareas and contentEditable are typing targets
+  ---
+  duration_ms: 4.375578
+  type: 'test'
+  ...
+# Subtest: isSearchShortcut: a plain "/" outside a typing target
+ok 5 - isSearchShortcut: a plain "/" outside a typing target
+  ---
+  duration_ms: 1.005672
+  type: 'test'
+  ...
+# Subtest: deep links: ?doc=<path>\#anchor round-trips
+ok 6 - deep links: ?doc=<path>\#anchor round-trips
+  ---
+  duration_ms: 5.627658
+  type: 'test'
+  ...
+# Subtest: heading slugs match markdown anchors
+ok 7 - heading slugs match markdown anchors
+  ---
+  duration_ms: 3.064971
+  type: 'test'
+  ...
+# Subtest: relative links resolve against the document folder
+ok 8 - relative links resolve against the document folder
+  ---
+  duration_ms: 1.231812
+  type: 'test'
+  ...
+# Subtest: root links resolve against the bundle root, anchors are kept
+ok 9 - root links resolve against the bundle root, anchors are kept
+  ---
+  duration_ms: 0.660034
+  type: 'test'
+  ...
+# Subtest: folder links resolve to the folder index
+ok 10 - folder links resolve to the folder index
+  ---
+  duration_ms: 0.552741
+  type: 'test'
+  ...
+# Subtest: anchors stay in the document, external links stay external
+ok 11 - anchors stay in the document, external links stay external
+  ---
+  duration_ms: 0.387827
+  type: 'test'
+  ...
+# Subtest: links leaving the bundle are not in-app links
+ok 12 - links leaving the bundle are not in-app links
+  ---
+  duration_ms: 0.391935
+  type: 'test'
+  ...
+# Subtest: percent-encoded paths are decoded
+ok 13 - percent-encoded paths are decoded
+  ---
+  duration_ms: 0.281736
+  type: 'test'
+  ...
+# Subtest: only markdown documents and folders are in-app links
+ok 14 - only markdown documents and folders are in-app links
+  ---
+  duration_ms: 0.821592
+  type: 'test'
+  ...
+# Subtest: only http, https and mailto sources are links
+ok 15 - only http, https and mailto sources are links
+  ---
+  duration_ms: 1.007445
+  type: 'test'
+  ...
+# Subtest: sources are classified as bundle documents, repository paths, URLs or text
+ok 16 - sources are classified as bundle documents, repository paths, URLs or text
+  ---
+  duration_ms: 0.657801
+  type: 'test'
+  ...
+# Subtest: groupByRelation: one group per relation name, in order of first appearance, entries in declared order
+ok 17 - groupByRelation: one group per relation name, in order of first appearance, entries in declared order
+  ---
+  duration_ms: 4.333621
+  type: 'test'
+  ...
+# Subtest: groupByRelation: nothing in, nothing out
+ok 18 - groupByRelation: nothing in, nothing out
+  ---
+  duration_ms: 0.440417
+  type: 'test'
+  ...
+# Subtest: relationLabel: the title, else the file name, else the text that matched nothing
+ok 19 - relationLabel: the title, else the file name, else the text that matched nothing
+  ---
+  duration_ms: 0.396073
+  type: 'test'
+  ...
+# Subtest: decorates hits from the document list (unknown paths get their file name as title)
+ok 20 - decorates hits from the document list (unknown paths get their file name as title)
+  ---
+  duration_ms: 4.786732
+  type: 'test'
+  ...
+# Subtest: search params carry type and tag filters
+ok 21 - search params carry type and tag filters
+  ---
+  duration_ms: 1.174923
+  type: 'test'
+  ...
+# Subtest: search params carry the repository filter; hits carry their repository
+ok 22 - search params carry the repository filter; hits carry their repository
+  ---
+  duration_ms: 0.721072
+  type: 'test'
+  ...
+# Subtest: submit starts a search for the query, filters and mode; succeeded shows the results
+ok 23 - submit starts a search for the query, filters and mode; succeeded shows the results
+  ---
+  duration_ms: 2.622325
+  type: 'test'
+  ...
+# Subtest: an answer to an older request is ignored
+ok 24 - an answer to an older request is ignored
+  ---
+  duration_ms: 0.42594
+  type: 'test'
+  ...
+# Subtest: modeChanged with a query reloads in the new mode, keeping query and filters
+ok 25 - modeChanged with a query reloads in the new mode, keeping query and filters
+  ---
+  duration_ms: 0.306653
+  type: 'test'
+  ...
+# Subtest: modeChanged without a query only changes the mode
+ok 26 - modeChanged without a query only changes the mode
+  ---
+  duration_ms: 0.284881
+  type: 'test'
+  ...
+# Subtest: openResult keeps results, backToResults restores them, submit replaces them
+ok 27 - openResult keeps results, backToResults restores them, submit replaces them
+  ---
+  duration_ms: 0.424407
+  type: 'test'
+  ...
+# Subtest: failed records the message
+ok 28 - failed records the message
+  ---
+  duration_ms: 0.313386
+  type: 'test'
+  ...
+# Subtest: clear empties query and results and shows the document
+ok 29 - clear empties query and results and shows the document
+  ---
+  duration_ms: 0.409589
+  type: 'test'
+  ...
+# Subtest: clear and an empty submit cancel a search still in flight (review finding 5)
+ok 30 - clear and an empty submit cancel a search still in flight (review finding 5)
+  ---
+  duration_ms: 0.525349
+  type: 'test'
+  ...
+# Subtest: an empty query submit clears instead of searching
+ok 31 - an empty query submit clears instead of searching
+  ---
+  duration_ms: 0.474833
+  type: 'test'
+  ...
+# Subtest: folder tree nests, index.md is the folder entry, log.md at root, each concept once
+ok 32 - folder tree nests, index.md is the folder entry, log.md at root, each concept once
+  ---
+  duration_ms: 20.002235
+  type: 'test'
+  ...
+# Subtest: type groups: order, untyped last, reserved excluded, requirements by id, capabilities by maturity
+ok 33 - type groups: order, untyped last, reserved excluded, requirements by id, capabilities by maturity
+  ---
+  duration_ms: 1.218637
+  type: 'test'
+  ...
+# Subtest: filters by status and trust and drops empty groups
+ok 34 - filters by status and trust and drops empty groups
+  ---
+  duration_ms: 0.63096
+  type: 'test'
+  ...
+# Subtest: entry labels, trust shown only for reviewed documents, and the types present
+ok 35 - entry labels, trust shown only for reviewed documents, and the types present
+  ---
+  duration_ms: 0.292226
+  type: 'test'
+  ...
+# Subtest: matches and display titles
+ok 36 - matches and display titles
+  ---
+  duration_ms: 0.284871
+  type: 'test'
+  ...
+# Subtest: repository forest: one tree per repository in configured order, unavailable ones kept
+ok 37 - repository forest: one tree per repository in configured order, unavailable ones kept
+  ---
+  duration_ms: 0.566898
+  type: 'test'
+  ...
+# Subtest: repository forest without a repository list falls back to the path prefixes
+ok 38 - repository forest without a repository list falls back to the path prefixes
+  ---
+  duration_ms: 0.603026
+  type: 'test'
+  ...
+# Subtest: maps OKF and legacy status values to badges
+ok 39 - maps OKF and legacy status values to badges
+  ---
+  duration_ms: 4.136104
+  type: 'test'
+  ...
+# Subtest: maps trust tiers to labels and tones
+ok 40 - maps trust tiers to labels and tones
+  ---
+  duration_ms: 1.713638
+  type: 'test'
+  ...
+# Subtest: search functions send filterType and filterTag
+ok 41 - search functions send filterType and filterTag
+  ---
+  duration_ms: 48.607929
+  type: 'test'
+  ...
+# Subtest: getLinks asks the links endpoint for the document
+ok 42 - getLinks asks the links endpoint for the document
+  ---
+  duration_ms: 1.403528
+  type: 'test'
+  ...
+# Subtest: getRelations asks the relations endpoint for the document
+ok 43 - getRelations asks the relations endpoint for the document
+  ---
+  duration_ms: 1.222925
+  type: 'test'
+  ...
+# Subtest: getRelations fails when the server does not know the endpoint
+ok 44 - getRelations fails when the server does not know the endpoint
+  ---
+  duration_ms: 4.314854
+  type: 'test'
+  ...
+# Subtest: search functions send the repository filter; listRepositories asks /repositories
+ok 45 - search functions send the repository filter; listRepositories asks /repositories
+  ---
+  duration_ms: 3.471875
+  type: 'test'
+  ...
+# Subtest: the API base is relative by default, so a proxy serves it
+ok 46 - the API base is relative by default, so a proxy serves it
+  ---
+  duration_ms: 0.77851
+  type: 'test'
+  ...
+# Subtest: body text meets 4.5:1 on bg, surface, surface-raised
+ok 47 - body text meets 4.5:1 on bg, surface, surface-raised
+  ---
+  duration_ms: 2.789874
+  type: 'test'
+  ...
+# Subtest: text on the accent meets 4.5:1
+ok 48 - text on the accent meets 4.5:1
+  ---
+  duration_ms: 0.44737
+  type: 'test'
+  ...
+# Subtest: muted and badge text meet 3:1
+ok 49 - muted and badge text meet 3:1
+  ---
+  duration_ms: 1.338224
+  type: 'test'
+  ...
+# Subtest: no hex colour outside the tokens
+ok 50 - no hex colour outside the tokens
+  ---
+  duration_ms: 18.071496
+  type: 'test'
+  ...
+# Subtest: rule "hex colour" catches what it is meant to
+ok 51 - rule "hex colour" catches what it is meant to
+  ---
+  duration_ms: 0.498498
+  type: 'test'
+  ...
+# Subtest: no colour function outside the tokens
+ok 52 - no colour function outside the tokens
+  ---
+  duration_ms: 12.038035
+  type: 'test'
+  ...
+# Subtest: rule "colour function" catches what it is meant to
+ok 53 - rule "colour function" catches what it is meant to
+  ---
+  duration_ms: 0.425599
+  type: 'test'
+  ...
+# Subtest: no named colour in CSS outside the tokens
+ok 54 - no named colour in CSS outside the tokens
+  ---
+  duration_ms: 3.361942
+  type: 'test'
+  ...
+# Subtest: rule "named colour in CSS" catches what it is meant to
+ok 55 - rule "named colour in CSS" catches what it is meant to
+  ---
+  duration_ms: 0.272708
+  type: 'test'
+  ...
+# Subtest: no named colour in a style object or SVG attribute outside the tokens
+ok 56 - no named colour in a style object or SVG attribute outside the tokens
+  ---
+  duration_ms: 8.171556
+  type: 'test'
+  ...
+# Subtest: rule "named colour in a style object or SVG attribute" catches what it is meant to
+ok 57 - rule "named colour in a style object or SVG attribute" catches what it is meant to
+  ---
+  duration_ms: 0.230658
+  type: 'test'
+  ...
+# Subtest: no palette colour class outside the tokens
+ok 58 - no palette colour class outside the tokens
+  ---
+  duration_ms: 8.726879
+  type: 'test'
+  ...
+# Subtest: rule "palette colour class" catches what it is meant to
+ok 59 - rule "palette colour class" catches what it is meant to
+  ---
+  duration_ms: 0.542662
+  type: 'test'
+  ...
+# Subtest: no arbitrary colour or size value outside the tokens
+ok 60 - no arbitrary colour or size value outside the tokens
+  ---
+  duration_ms: 6.667068
+  type: 'test'
+  ...
+# Subtest: rule "arbitrary colour or size value" catches what it is meant to
+ok 61 - rule "arbitrary colour or size value" catches what it is meant to
+  ---
+  duration_ms: 0.217984
+  type: 'test'
+  ...
+# Subtest: no literal font size outside the tokens
+ok 62 - no literal font size outside the tokens
+  ---
+  duration_ms: 3.633096
+  type: 'test'
+  ...
+# Subtest: rule "literal font size" catches what it is meant to
+ok 63 - rule "literal font size" catches what it is meant to
+  ---
+  duration_ms: 0.103337
+  type: 'test'
+  ...
+# Subtest: no Tailwind size outside the token scale outside the tokens
+ok 64 - no Tailwind size outside the token scale outside the tokens
+  ---
+  duration_ms: 4.864788
+  type: 'test'
+  ...
+# Subtest: rule "Tailwind size outside the token scale" catches what it is meant to
+ok 65 - rule "Tailwind size outside the token scale" catches what it is meant to
+  ---
+  duration_ms: 0.203587
+  type: 'test'
+  ...
+# Subtest: no uppercase or letter spacing outside the tokens
+ok 66 - no uppercase or letter spacing outside the tokens
+  ---
+  duration_ms: 6.72779
+  type: 'test'
+  ...
+# Subtest: rule "uppercase or letter spacing" catches what it is meant to
+ok 67 - rule "uppercase or letter spacing" catches what it is meant to
+  ---
+  duration_ms: 0.185092
+  type: 'test'
+  ...
+# Subtest: comment stripping keeps code that contains //
+ok 68 - comment stripping keeps code that contains //
+  ---
+  duration_ms: 0.596203
+  type: 'test'
+  ...
+# Subtest: every allow-list entry is still needed and names real rules
+ok 69 - every allow-list entry is still needed and names real rules
+  ---
+  duration_ms: 0.25214
+  type: 'test'
+  ...
+# Subtest: an allow-listed line is still checked by the rules it does not waive
+ok 70 - an allow-listed line is still checked by the rules it does not waive
+  ---
+  duration_ms: 0.228013
+  type: 'test'
+  ...
+# Subtest: strips a leading front matter block
+ok 71 - strips a leading front matter block
+  ---
+  duration_ms: 2.095834
+  type: 'test'
+  ...
+# Subtest: drops blank lines between the block and the body
+ok 72 - drops blank lines between the block and the body
+  ---
+  duration_ms: 0.398076
+  type: 'test'
+  ...
+# Subtest: keeps thematic breaks in the body
+ok 73 - keeps thematic breaks in the body
+  ---
+  duration_ms: 0.300842
+  type: 'test'
+  ...
+# Subtest: passes through content without front matter
+ok 74 - passes through content without front matter
+  ---
+  duration_ms: 0.286245
+  type: 'test'
+  ...
+# Subtest: keeps content whose opening --- is never closed
+ok 75 - keeps content whose opening --- is never closed
+  ---
+  duration_ms: 0.282437
+  type: 'test'
+  ...
+# Subtest: handles CRLF line endings and a BOM
+ok 76 - handles CRLF line endings and a BOM
+  ---
+  duration_ms: 0.277107
+  type: 'test'
+  ...
+1..76
+# tests 76
+# suites 0
+# pass 76
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 358.770719
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.0 [39m[90m/work/kb-explorer[39m
+
+ [32m✓[39m src/components/RelationsPanel.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[32m 268[2mms[22m[39m
+ [32m✓[39m src/components/DocumentViewer.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[32m 264[2mms[22m[39m
+ [32m✓[39m src/App.test.tsx [2m([22m[2m25 tests[22m[2m)[22m[33m 2513[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m3 passed[39m[22m[90m (3)[39m
+[2m      Tests [22m [1m[32m31 passed[39m[22m[90m (31)[39m
+[2m   Start at [22m 14:59:54
+[2m   Duration [22m 5.16s[2m (tests 34%, import 33%, environment 20%, transform 13%)[22m
+
+=== kb-explorer green: npm ci && npm test: exit 0 ===
+
+=== kb-server must fail: ./gradlew check with an injected failing test (eclipse-temurin:25-jdk) ===
+Note: /work/kb-server/src/main/java/io/kbserver/kb/KbMcpFeaturesConfig.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::loadLibrary has been called by io.netty.util.internal.NativeLibraryUtil in an unnamed module (file:/root/.gradle/caches/modules-2/files-2.1/io.netty/netty-common/4.2.15.Final/7222492c1af9c2d4d78d521eea340a619e242fda/netty-common-4.2.15.Final.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::arrayBaseOffset has been called by com.google.protobuf.UnsafeUtil (file:/root/.gradle/caches/modules-2/files-2.1/com.google.protobuf/protobuf-java/4.34.2/a0df183b985b193d7a0247029d04b14374c6cc35/protobuf-java-4.34.2.jar)
+WARNING: Please consider reporting this to the maintainers of class com.google.protobuf.UnsafeUtil
+WARNING: sun.misc.Unsafe::arrayBaseOffset will be removed in a future release
+
+230 tests completed, 1 failed, 1 skipped
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':test'.
+> There were failing tests. See the report at: file:///work/kb-server/build/reports/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+BUILD FAILED in 40s
+=== kb-server must fail: ./gradlew check with an injected failing test: exit 1 ===
+expected: kb-server failed with the injected failing test
+
+=== kb-explorer must fail: npm ci && npm test with an injected failing test (node:22) ===
+
+> kb-explorer@0.0.0 test
+> node --test "src/**/*.test.ts" && node scripts/run-vitest.mjs
+
+TAP version 13
+# Subtest: KS-0008 injected failure
+not ok 1 - KS-0008 injected failure
+  ---
+  duration_ms: 3.417096
+  type: 'test'
+  location: '/work/kb-explorer/src/ci-must-fail.test.ts:3:1'
+  failureType: 'testCodeFailure'
+  error: 'injected'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  operator: 'fail'
+  stack: |-
+    TestContext.<anonymous> (file:///work/kb-explorer/src/ci-must-fail.test.ts:3:47)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: builds the header with keys and classified sources
+ok 2 - builds the header with keys and classified sources
+  ---
+  duration_ms: 6.153111
+  type: 'test'
+  ...
+# Subtest: no header without front matter type
+ok 3 - no header without front matter type
+  ---
+  duration_ms: 0.372789
+  type: 'test'
+  ...
+# Subtest: stale only when okf.stale, with the date
+ok 4 - stale only when okf.stale, with the date
+  ---
+  duration_ms: 0.50503
+  type: 'test'
+  ...
+# Subtest: isTypingTarget: inputs, selects, textareas and contentEditable are typing targets
+ok 5 - isTypingTarget: inputs, selects, textareas and contentEditable are typing targets
+  ---
+  duration_ms: 6.241384
+  type: 'test'
+  ...
+# Subtest: isSearchShortcut: a plain "/" outside a typing target
+ok 6 - isSearchShortcut: a plain "/" outside a typing target
+  ---
+  duration_ms: 0.476666
+  type: 'test'
+  ...
+# Subtest: deep links: ?doc=<path>\#anchor round-trips
+ok 7 - deep links: ?doc=<path>\#anchor round-trips
+  ---
+  duration_ms: 3.86607
+  type: 'test'
+  ...
+# Subtest: heading slugs match markdown anchors
+ok 8 - heading slugs match markdown anchors
+  ---
+  duration_ms: 3.262041
+  type: 'test'
+  ...
+# Subtest: relative links resolve against the document folder
+ok 9 - relative links resolve against the document folder
+  ---
+  duration_ms: 1.414579
+  type: 'test'
+  ...
+# Subtest: root links resolve against the bundle root, anchors are kept
+ok 10 - root links resolve against the bundle root, anchors are kept
+  ---
+  duration_ms: 0.57879
+  type: 'test'
+  ...
+# Subtest: folder links resolve to the folder index
+ok 11 - folder links resolve to the folder index
+  ---
+  duration_ms: 5.022418
+  type: 'test'
+  ...
+# Subtest: anchors stay in the document, external links stay external
+ok 12 - anchors stay in the document, external links stay external
+  ---
+  duration_ms: 0.419988
+  type: 'test'
+  ...
+# Subtest: links leaving the bundle are not in-app links
+ok 13 - links leaving the bundle are not in-app links
+  ---
+  duration_ms: 0.454574
+  type: 'test'
+  ...
+# Subtest: percent-encoded paths are decoded
+ok 14 - percent-encoded paths are decoded
+  ---
+  duration_ms: 0.337301
+  type: 'test'
+  ...
+# Subtest: only markdown documents and folders are in-app links
+ok 15 - only markdown documents and folders are in-app links
+  ---
+  duration_ms: 0.755115
+  type: 'test'
+  ...
+# Subtest: only http, https and mailto sources are links
+ok 16 - only http, https and mailto sources are links
+  ---
+  duration_ms: 1.261178
+  type: 'test'
+  ...
+# Subtest: sources are classified as bundle documents, repository paths, URLs or text
+ok 17 - sources are classified as bundle documents, repository paths, URLs or text
+  ---
+  duration_ms: 0.593889
+  type: 'test'
+  ...
+# Subtest: groupByRelation: one group per relation name, in order of first appearance, entries in declared order
+ok 18 - groupByRelation: one group per relation name, in order of first appearance, entries in declared order
+  ---
+  duration_ms: 7.688215
+  type: 'test'
+  ...
+# Subtest: groupByRelation: nothing in, nothing out
+ok 19 - groupByRelation: nothing in, nothing out
+  ---
+  duration_ms: 0.308437
+  type: 'test'
+  ...
+# Subtest: relationLabel: the title, else the file name, else the text that matched nothing
+ok 20 - relationLabel: the title, else the file name, else the text that matched nothing
+  ---
+  duration_ms: 0.292045
+  type: 'test'
+  ...
+# Subtest: decorates hits from the document list (unknown paths get their file name as title)
+ok 21 - decorates hits from the document list (unknown paths get their file name as title)
+  ---
+  duration_ms: 3.488674
+  type: 'test'
+  ...
+# Subtest: search params carry type and tag filters
+ok 22 - search params carry type and tag filters
+  ---
+  duration_ms: 0.498958
+  type: 'test'
+  ...
+# Subtest: search params carry the repository filter; hits carry their repository
+ok 23 - search params carry the repository filter; hits carry their repository
+  ---
+  duration_ms: 0.487958
+  type: 'test'
+  ...
+# Subtest: submit starts a search for the query, filters and mode; succeeded shows the results
+ok 24 - submit starts a search for the query, filters and mode; succeeded shows the results
+  ---
+  duration_ms: 3.035721
+  type: 'test'
+  ...
+# Subtest: an answer to an older request is ignored
+ok 25 - an answer to an older request is ignored
+  ---
+  duration_ms: 0.430989
+  type: 'test'
+  ...
+# Subtest: modeChanged with a query reloads in the new mode, keeping query and filters
+ok 26 - modeChanged with a query reloads in the new mode, keeping query and filters
+  ---
+  duration_ms: 0.351818
+  type: 'test'
+  ...
+# Subtest: modeChanged without a query only changes the mode
+ok 27 - modeChanged without a query only changes the mode
+  ---
+  duration_ms: 0.348202
+  type: 'test'
+  ...
+# Subtest: openResult keeps results, backToResults restores them, submit replaces them
+ok 28 - openResult keeps results, backToResults restores them, submit replaces them
+  ---
+  duration_ms: 0.503237
+  type: 'test'
+  ...
+# Subtest: failed records the message
+ok 29 - failed records the message
+  ---
+  duration_ms: 0.381155
+  type: 'test'
+  ...
+# Subtest: clear empties query and results and shows the document
+ok 30 - clear empties query and results and shows the document
+  ---
+  duration_ms: 0.301192
+  type: 'test'
+  ...
+# Subtest: clear and an empty submit cancel a search still in flight (review finding 5)
+ok 31 - clear and an empty submit cancel a search still in flight (review finding 5)
+  ---
+  duration_ms: 0.604319
+  type: 'test'
+  ...
+# Subtest: an empty query submit clears instead of searching
+ok 32 - an empty query submit clears instead of searching
+  ---
+  duration_ms: 0.588589
+  type: 'test'
+  ...
+# Subtest: folder tree nests, index.md is the folder entry, log.md at root, each concept once
+ok 33 - folder tree nests, index.md is the folder entry, log.md at root, each concept once
+  ---
+  duration_ms: 21.101664
+  type: 'test'
+  ...
+# Subtest: type groups: order, untyped last, reserved excluded, requirements by id, capabilities by maturity
+ok 34 - type groups: order, untyped last, reserved excluded, requirements by id, capabilities by maturity
+  ---
+  duration_ms: 2.194531
+  type: 'test'
+  ...
+# Subtest: filters by status and trust and drops empty groups
+ok 35 - filters by status and trust and drops empty groups
+  ---
+  duration_ms: 1.542211
+  type: 'test'
+  ...
+# Subtest: entry labels, trust shown only for reviewed documents, and the types present
+ok 36 - entry labels, trust shown only for reviewed documents, and the types present
+  ---
+  duration_ms: 0.950046
+  type: 'test'
+  ...
+# Subtest: matches and display titles
+ok 37 - matches and display titles
+  ---
+  duration_ms: 1.123935
+  type: 'test'
+  ...
+# Subtest: repository forest: one tree per repository in configured order, unavailable ones kept
+ok 38 - repository forest: one tree per repository in configured order, unavailable ones kept
+  ---
+  duration_ms: 2.055167
+  type: 'test'
+  ...
+# Subtest: repository forest without a repository list falls back to the path prefixes
+ok 39 - repository forest without a repository list falls back to the path prefixes
+  ---
+  duration_ms: 0.861859
+  type: 'test'
+  ...
+# Subtest: maps OKF and legacy status values to badges
+ok 40 - maps OKF and legacy status values to badges
+  ---
+  duration_ms: 4.327378
+  type: 'test'
+  ...
+# Subtest: maps trust tiers to labels and tones
+ok 41 - maps trust tiers to labels and tones
+  ---
+  duration_ms: 2.542513
+  type: 'test'
+  ...
+# Subtest: search functions send filterType and filterTag
+ok 42 - search functions send filterType and filterTag
+  ---
+  duration_ms: 60.15804
+  type: 'test'
+  ...
+# Subtest: getLinks asks the links endpoint for the document
+ok 43 - getLinks asks the links endpoint for the document
+  ---
+  duration_ms: 1.866929
+  type: 'test'
+  ...
+# Subtest: getRelations asks the relations endpoint for the document
+ok 44 - getRelations asks the relations endpoint for the document
+  ---
+  duration_ms: 1.224648
+  type: 'test'
+  ...
+# Subtest: getRelations fails when the server does not know the endpoint
+ok 45 - getRelations fails when the server does not know the endpoint
+  ---
+  duration_ms: 1.539847
+  type: 'test'
+  ...
+# Subtest: search functions send the repository filter; listRepositories asks /repositories
+ok 46 - search functions send the repository filter; listRepositories asks /repositories
+  ---
+  duration_ms: 4.635403
+  type: 'test'
+  ...
+# Subtest: the API base is relative by default, so a proxy serves it
+ok 47 - the API base is relative by default, so a proxy serves it
+  ---
+  duration_ms: 0.943855
+  type: 'test'
+  ...
+# Subtest: body text meets 4.5:1 on bg, surface, surface-raised
+ok 48 - body text meets 4.5:1 on bg, surface, surface-raised
+  ---
+  duration_ms: 3.681348
+  type: 'test'
+  ...
+# Subtest: text on the accent meets 4.5:1
+ok 49 - text on the accent meets 4.5:1
+  ---
+  duration_ms: 0.598818
+  type: 'test'
+  ...
+# Subtest: muted and badge text meet 3:1
+ok 50 - muted and badge text meet 3:1
+  ---
+  duration_ms: 1.541821
+  type: 'test'
+  ...
+# Subtest: no hex colour outside the tokens
+ok 51 - no hex colour outside the tokens
+  ---
+  duration_ms: 32.839622
+  type: 'test'
+  ...
+# Subtest: rule "hex colour" catches what it is meant to
+ok 52 - rule "hex colour" catches what it is meant to
+  ---
+  duration_ms: 0.484611
+  type: 'test'
+  ...
+# Subtest: no colour function outside the tokens
+ok 53 - no colour function outside the tokens
+  ---
+  duration_ms: 10.373365
+  type: 'test'
+  ...
+# Subtest: rule "colour function" catches what it is meant to
+ok 54 - rule "colour function" catches what it is meant to
+  ---
+  duration_ms: 0.388388
+  type: 'test'
+  ...
+# Subtest: no named colour in CSS outside the tokens
+ok 55 - no named colour in CSS outside the tokens
+  ---
+  duration_ms: 4.91045
+  type: 'test'
+  ...
+# Subtest: rule "named colour in CSS" catches what it is meant to
+ok 56 - rule "named colour in CSS" catches what it is meant to
+  ---
+  duration_ms: 0.380514
+  type: 'test'
+  ...
+# Subtest: no named colour in a style object or SVG attribute outside the tokens
+ok 57 - no named colour in a style object or SVG attribute outside the tokens
+  ---
+  duration_ms: 8.83812
+  type: 'test'
+  ...
+# Subtest: rule "named colour in a style object or SVG attribute" catches what it is meant to
+ok 58 - rule "named colour in a style object or SVG attribute" catches what it is meant to
+  ---
+  duration_ms: 0.199769
+  type: 'test'
+  ...
+# Subtest: no palette colour class outside the tokens
+ok 59 - no palette colour class outside the tokens
+  ---
+  duration_ms: 10.987014
+  type: 'test'
+  ...
+# Subtest: rule "palette colour class" catches what it is meant to
+ok 60 - rule "palette colour class" catches what it is meant to
+  ---
+  duration_ms: 0.694941
+  type: 'test'
+  ...
+# Subtest: no arbitrary colour or size value outside the tokens
+ok 61 - no arbitrary colour or size value outside the tokens
+  ---
+  duration_ms: 11.048616
+  type: 'test'
+  ...
+# Subtest: rule "arbitrary colour or size value" catches what it is meant to
+ok 62 - rule "arbitrary colour or size value" catches what it is meant to
+  ---
+  duration_ms: 0.203227
+  type: 'test'
+  ...
+# Subtest: no literal font size outside the tokens
+ok 63 - no literal font size outside the tokens
+  ---
+  duration_ms: 4.15606
+  type: 'test'
+  ...
+# Subtest: rule "literal font size" catches what it is meant to
+ok 64 - rule "literal font size" catches what it is meant to
+  ---
+  duration_ms: 0.222653
+  type: 'test'
+  ...
+# Subtest: no Tailwind size outside the token scale outside the tokens
+ok 65 - no Tailwind size outside the token scale outside the tokens
+  ---
+  duration_ms: 6.08369
+  type: 'test'
+  ...
+# Subtest: rule "Tailwind size outside the token scale" catches what it is meant to
+ok 66 - rule "Tailwind size outside the token scale" catches what it is meant to
+  ---
+  duration_ms: 0.241699
+  type: 'test'
+  ...
+# Subtest: no uppercase or letter spacing outside the tokens
+ok 67 - no uppercase or letter spacing outside the tokens
+  ---
+  duration_ms: 4.217161
+  type: 'test'
+  ...
+# Subtest: rule "uppercase or letter spacing" catches what it is meant to
+ok 68 - rule "uppercase or letter spacing" catches what it is meant to
+  ---
+  duration_ms: 0.238292
+  type: 'test'
+  ...
+# Subtest: comment stripping keeps code that contains //
+ok 69 - comment stripping keeps code that contains //
+  ---
+  duration_ms: 0.709729
+  type: 'test'
+  ...
+# Subtest: every allow-list entry is still needed and names real rules
+ok 70 - every allow-list entry is still needed and names real rules
+  ---
+  duration_ms: 0.336781
+  type: 'test'
+  ...
+# Subtest: an allow-listed line is still checked by the rules it does not waive
+ok 71 - an allow-listed line is still checked by the rules it does not waive
+  ---
+  duration_ms: 0.243863
+  type: 'test'
+  ...
+# Subtest: strips a leading front matter block
+ok 72 - strips a leading front matter block
+  ---
+  duration_ms: 3.070256
+  type: 'test'
+  ...
+# Subtest: drops blank lines between the block and the body
+ok 73 - drops blank lines between the block and the body
+  ---
+  duration_ms: 0.545076
+  type: 'test'
+  ...
+# Subtest: keeps thematic breaks in the body
+ok 74 - keeps thematic breaks in the body
+  ---
+  duration_ms: 0.380132
+  type: 'test'
+  ...
+# Subtest: passes through content without front matter
+ok 75 - passes through content without front matter
+  ---
+  duration_ms: 0.607455
+  type: 'test'
+  ...
+# Subtest: keeps content whose opening --- is never closed
+ok 76 - keeps content whose opening --- is never closed
+  ---
+  duration_ms: 0.381735
+  type: 'test'
+  ...
+# Subtest: handles CRLF line endings and a BOM
+ok 77 - handles CRLF line endings and a BOM
+  ---
+  duration_ms: 1.148483
+  type: 'test'
+  ...
+1..77
+# tests 77
+# suites 0
+# pass 76
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 405.587604
+=== kb-explorer must fail: npm ci && npm test with an injected failing test: exit 1 ===
+expected: kb-explorer failed with the injected failing test
+
+RESULT: PASS (green runs exit 0, injected failures exit non-zero)

@@ -33,23 +33,23 @@ class KnowledgeBaseToolsTest {
     @BeforeAll
     static void setUp() throws IOException {
         Files.writeString(kb.resolve("lifecycle.md"), """
-                # Order Lifecycle
+                # Loan Lifecycle
 
                 **Version:** 2.0
                 **Status:** Complete
                 **Category:** concepts
 
-                Describes how orders move through their lifecycle states in the system.
+                Describes how loans move through their lifecycle states in the system.
 
-                ## Order States
+                ## Loan States
 
-                An order starts in New, can become PartiallyFilled after an execution,
-                and ends in Filled, Cancelled or Rejected depending on the flow.
+                A loan starts in Active, can become Overdue after the due date passes,
+                and ends in Returned, Lost or WrittenOff depending on the flow.
 
-                ## Cancellation
+                ## Renewal
 
-                A cancel request moves the order to PendingCancel until it is confirmed
-                by the downstream venue, after which it becomes Cancelled permanently.
+                A renewal request moves the loan to PendingRenewal until it is confirmed
+                by the lending branch, after which it gets its new due date.
                 """);
 
         Files.writeString(kb.resolve("x-capture.md"), """
@@ -149,7 +149,7 @@ class KnowledgeBaseToolsTest {
         assertTrue(filtered.contains("/x-fr-001.md") && !filtered.contains("/x-capture.md`")
                 && !filtered.contains("/x-capture.md#"), "only the requirement is cited:\n" + filtered);
         assertTrue(filtered.contains("Requirement · draft · human-reviewed"), filtered);
-        String legacy = tools.searchKnowledgeBase("cancel request", 5, null, "Active", null, null);
+        String legacy = tools.searchKnowledgeBase("renewal request", 5, null, "Active", null, null);
         assertTrue(legacy.contains("lifecycle.md"), "Active maps to stable, the legacy doc is Complete:\n" + legacy);
     }
 
@@ -174,7 +174,7 @@ class KnowledgeBaseToolsTest {
 
     @Test
     void legacyHitsStateTrustTier() {
-        String result = tools.searchKnowledgeBase("cancel request PendingCancel", 5, null, null, null, null);
+        String result = tools.searchKnowledgeBase("renewal request PendingRenewal", 5, null, null, null, null);
         assertTrue(result.contains("Complete · unverified"), result);
     }
 
@@ -218,8 +218,8 @@ class KnowledgeBaseToolsTest {
         var search = java.util.Arrays.stream(callbacks)
                 .filter(c -> c.getToolDefinition().name().equals("searchKnowledgeBase"))
                 .findFirst().orElseThrow();
-        String result = search.call("{\"query\":\"cancel an order PendingCancel\",\"topK\":2}");
-        assertTrue(result.startsWith("## Knowledge base search: \"cancel an order PendingCancel\"\n"), result);
+        String result = search.call("{\"query\":\"renew a loan PendingRenewal\",\"topK\":2}");
+        assertTrue(result.startsWith("## Knowledge base search: \"renew a loan PendingRenewal\"\n"), result);
         assertFalse(result.contains("\\n"), "line breaks are real, not escaped:\n" + result);
 
         for (String name : java.util.List.of("readKnowledgeBase", "getKnowledgeBaseOverview")) {
@@ -237,7 +237,7 @@ class KnowledgeBaseToolsTest {
     void searchHitsShowScoreAndRanks() {
         // Embeddings are off here, so the fused score of the top hit is 1/(60+1) and
         // only the keyword rank exists.
-        String result = tools.searchKnowledgeBase("cancel an order PendingCancel", 5, null, null, null, null);
+        String result = tools.searchKnowledgeBase("renew a loan PendingRenewal", 5, null, null, null, null);
         assertTrue(result.contains(" — score 0.0164 · keyword #1\n"), result);
         assertTrue(result.contains(" · keyword #2\n"), result);
         assertFalse(result.contains("semantic #"), "no semantic ranks without embeddings:\n" + result);
@@ -245,9 +245,9 @@ class KnowledgeBaseToolsTest {
 
     @Test
     void searchReturnsMarkdownWithCitationsAndHint() {
-        String result = tools.searchKnowledgeBase("cancel an order PendingCancel", 5, null, null, null, null);
+        String result = tools.searchKnowledgeBase("renew a loan PendingRenewal", 5, null, null, null, null);
         assertTrue(result.contains("## Knowledge base search:"));
-        assertTrue(result.contains("#cancellation"), "expected a path#anchor citation:\n" + result);
+        assertTrue(result.contains("#renewal"), "expected a path#anchor citation:\n" + result);
         assertTrue(result.contains("lines "), "expected line ranges:\n" + result);
         assertTrue(result.contains("readKnowledgeBase"), "expected next-action hint");
         assertTrue(result.contains("BM25 keyword only"), "embeddings are disabled in this test");
@@ -260,32 +260,32 @@ class KnowledgeBaseToolsTest {
 
     @Test
     void readSectionByAnchor() {
-        String result = tools.readKnowledgeBase(docPath, "cancellation", null, null);
-        assertTrue(result.contains("#cancellation`"));
-        assertTrue(result.contains("PendingCancel"));
+        String result = tools.readKnowledgeBase(docPath, "renewal", null, null);
+        assertTrue(result.contains("#renewal`"));
+        assertTrue(result.contains("PendingRenewal"));
         assertTrue(result.contains("Lines "));
     }
 
     @Test
     void readSectionByTitleAlsoWorks() {
-        String result = tools.readKnowledgeBase(docPath, "Order States", null, null);
-        assertTrue(result.contains("PartiallyFilled"));
+        String result = tools.readKnowledgeBase(docPath, "Loan States", null, null);
+        assertTrue(result.contains("Overdue"));
     }
 
     @Test
     void unknownAnchorListsAvailableSections() {
         String result = tools.readKnowledgeBase(docPath, "nope-not-here", null, null);
         assertTrue(result.startsWith("Error:"));
-        assertTrue(result.contains("#order-states"), "should list available anchors:\n" + result);
-        assertTrue(result.contains("#cancellation"));
+        assertTrue(result.contains("#loan-states"), "should list available anchors:\n" + result);
+        assertTrue(result.contains("#renewal"));
     }
 
     @Test
     void wholeDocReadIncludesOutline() {
         String result = tools.readKnowledgeBase(docPath, null, null, null);
-        assertTrue(result.contains("# Order Lifecycle"));
+        assertTrue(result.contains("# Loan Lifecycle"));
         assertTrue(result.contains("Section outline"));
-        assertTrue(result.contains("#order-states"));
+        assertTrue(result.contains("#loan-states"));
     }
 
     @Test
@@ -302,7 +302,7 @@ class KnowledgeBaseToolsTest {
         assertTrue(result.contains(docPath));
         assertTrue(result.contains("v2.0"));
         assertTrue(result.contains("Complete"));
-        assertTrue(result.contains("`#order-states`"));
+        assertTrue(result.contains("`#loan-states`"));
         assertTrue(result.contains("BM25 keyword"), "should state search mode when embeddings are off");
     }
 
@@ -315,7 +315,7 @@ class KnowledgeBaseToolsTest {
         // no descriptions, tags or section anchors
         assertFalse(result.contains("Accepting widgets from suppliers"), result);
         assertFalse(result.contains("Tags: widgets"), result);
-        assertFalse(result.contains("`#order-states`"), result);
+        assertFalse(result.contains("`#loan-states`"), result);
         // the categories to filter on, and how to get more
         assertTrue(result.contains("Categories: concepts (1), domain (1)"), result);
         assertTrue(result.contains("detailed=true"), result);

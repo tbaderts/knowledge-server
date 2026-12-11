@@ -8,7 +8,7 @@ import java.util.List;
  *
  * @param path       portable doc path, e.g. "handbook/concepts/data-model.md" (repository name, then path)
  * @param anchor     GitHub-style heading slug, e.g. "state-transitions" (empty for the preamble)
- * @param breadcrumb human-readable location, e.g. "domain-model.md > Order > State Transitions"
+ * @param breadcrumb human-readable location, e.g. "domain-model.md > Loan > State Transitions"
  * @param title      heading title of the section this chunk belongs to
  * @param level      heading level (1-6), 0 for the preamble
  * @param startLine  1-based first line of the chunk in the source document

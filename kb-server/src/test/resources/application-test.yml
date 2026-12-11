@@ -10,6 +10,10 @@ spring:
       - org.springframework.ai.model.ollama.autoconfigure.OllamaChatAutoConfiguration
       - org.springframework.ai.model.ollama.autoconfigure.OllamaEmbeddingAutoConfiguration
   ai:
+    # In-process tests never own the JVM's stdin/stdout: StdioTransportTest covers stdio in a child JVM
+    mcp:
+      server:
+        stdio: false
     ollama:
       base-url: http://localhost:11434
       embedding:

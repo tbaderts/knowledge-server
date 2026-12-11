@@ -1,0 +1,79 @@
+# Agent eval dataset for the sample knowledge repository (examples/sample-knowledge, repository
+# name "sample"). Run it with: uv run agent-evals --dataset datasets/sample.yaml
+#
+# Each case is a question a coding agent or a new colleague would ask. The harness lets an agent
+# answer it with kb-server's MCP tools, then scores the run:
+#   expected_documents  documents a good agent reads (readKnowledgeBase) before answering; at least
+#                       one of them must be read. Paths are citations without an anchor.
+#   expected_facts      facts a correct answer states; the correctness judge checks them.
+#   max_tool_calls      optional budget of knowledge-base tool calls (default 8).
+#
+# The questions follow the golden queries of the retrieval eval
+# (kb-server/src/test/resources/retrieval-evals/golden-queries.yaml), so a retrieval regression and
+# its effect on agents can be read side by side. To evaluate another repository, write a dataset
+# like this one next to it and pass it with --dataset.
+
+cases:
+  - id: loan-states
+    question: "What states can a loan be in, and which of them are terminal?"
+    expected_documents: [sample/concepts/loan-lifecycle.md]
+    expected_facts:
+      - "A loan is ACTIVE, OVERDUE, RETURNED or LOST."
+      - "RETURNED and LOST are terminal states."
+
+  - id: overdue
+    question: "When does a borrowed book become overdue, and when does it start costing money?"
+    expected_documents: [sample/concepts/loan-lifecycle.md, sample/concepts/late-fees.md]
+    expected_facts:
+      - "A loan becomes OVERDUE when its due date has passed and the copy has not been returned (a nightly job moves it)."
+      - "Fines start after a grace period of 2 days after the due date."
+
+  - id: late-fee-rate
+    question: "How much is the fine for returning a book late, and is there a maximum?"
+    expected_documents: [sample/concepts/late-fees.md]
+    expected_facts:
+      - "Books are fined 0.25 per day."
+      - "The fine for one loan never exceeds the item's replacement cost."
+
+  - id: blocked-member
+    question: "Why would a member be blocked from borrowing because of fines, and what can they still do?"
+    expected_documents: [sample/concepts/late-fees.md]
+    expected_facts:
+      - "A member whose unpaid fines exceed 5.00 cannot check out new loans or renew existing ones until they pay."
+      - "Returns are always accepted."
+
+  - id: hold-expiry
+    question: "How long is a reserved copy kept for a member before the hold expires?"
+    expected_documents: [sample/concepts/reservations.md]
+    expected_facts:
+      - "A hold is kept for 3 days."
+      - "If it is not collected, the hold expires, the member leaves the queue and the copy goes to the next member."
+
+  - id: premium-limit
+    question: "How many items can a premium member borrow at once, and how many times can they renew a loan?"
+    expected_documents: [sample/concepts/membership.md]
+    expected_facts:
+      - "A Premium member can have 20 concurrent loans."
+      - "A Premium member can renew each loan 3 times."
+
+  - id: copy-identity
+    question: "How is a physical copy identified, as opposed to the title it belongs to?"
+    expected_documents: [sample/concepts/catalogue.md]
+    expected_facts:
+      - "A copy is identified by a barcode label."
+      - "An item (title) is identified by its ISBN, or a magazine issue by its ISSN and issue number."
+
+  - id: loan-audit-trail
+    question: "Why do we keep an append-only log of loan changes?"
+    expected_documents: [sample/decisions/ADR-001-event-log-for-loans.md]
+    expected_facts:
+      - "Members dispute late fees, and with loans updated in place staff could not show when a loan changed state or who changed it."
+      - "Mistakes are corrected by appending a compensating event, never by editing one."
+
+  - id: renewal-refused
+    question: "In which situations is a loan renewal refused?"
+    expected_documents: [sample/guides/renewals.md]
+    max_tool_calls: 10
+    expected_facts:
+      - "An OVERDUE loan cannot be renewed."
+      - "Renewal is refused when the member's tier has no renewals left, when another member has reserved the item, or when unpaid fees exceed the blocking threshold."

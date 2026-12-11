@@ -2,13 +2,15 @@
   "root": {
     "file": "README.md",
     "minSvg": 2,
-    "sections": ["Overview", "Architecture", "Components", "Quick start", "Configuration", "MCP clients", "Development"]
+    "sections": ["Overview", "Architecture", "Components", "Quick start", "Configuration", "MCP clients", "Development", "License"],
+    "sectionLinks": { "License": "LICENSE" }
   },
   "components": {
     "modules": ["comp-a"],
     "minSvg": 1,
     "sections": ["Purpose", "Architecture", "Core features", "Run", "Configuration"]
   },
+  "license": { "file": "LICENSE", "spdx": "MIT", "copyright": "Copyright (c) 2026 Fixture Holder" },
   "linkChecked": ["README.md", "*/README.md", "specs/project.md"],
   "retiredTerms": ["old-tool-name", "migrated from"],
   "liveDocs": ["README.md", "*/README.md", "specs/project.md", "docker-compose.yml", "scripts/**"],

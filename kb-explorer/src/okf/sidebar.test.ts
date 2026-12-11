@@ -13,7 +13,7 @@ test('folder tree nests, index.md is the folder entry, log.md at root, each conc
   // documents are ordered by what the tree shows: their title (file name when there is none)
   assert.deepEqual(names(root.docs), ['okf-conventions.md', 'log.md']);
   const caps = root.folders.find((f) => f.name === 'capabilities')!;
-  assert.deepEqual(caps.docs.map(displayTitle), ['Execution Processing', 'Order Capture', 'Quotes']);
+  assert.deepEqual(caps.docs.map(displayTitle), ['Book Returns', 'Loan Checkout', 'Self-service Kiosks']);
   assert.deepEqual(root.folders.map((f) => f.name),
     ['capabilities', 'concepts', 'functional-requirements', 'non-functional-requirements']);
   const concepts = root.folders.find((f) => f.name === 'concepts')!;
@@ -32,7 +32,7 @@ test('type groups: order, untyped last, reserved excluded, requirements by id, c
   assert.deepEqual(groups.map((g) => g.type), ['Capability', 'Requirement', 'Specification', 'Diagram', 'Reference', 'Untyped']);
   const caps = groups[0];
   assert.deepEqual(caps.subgroups.map((s) => [s.label, names(s.docs)]),
-    [['implemented', ['order-capture.md']], ['partial', ['execution-processing.md']], ['planned', ['quotes.md']]]);
+    [['implemented', ['loan-checkout.md']], ['partial', ['book-returns.md']], ['planned', ['self-service-kiosks.md']]]);
   const reqs = groups[1];
   assert.deepEqual(reqs.subgroups.map((s) => [s.label, s.docs.map((d) => d.okf?.id)]),
     [['Functional', ['FR-002', 'FR-010']], ['Non-functional', ['NFR-001']]]);
@@ -58,7 +58,7 @@ test('filters by status and trust and drops empty groups', () => {
 test('entry labels, trust shown only for reviewed documents, and the types present', () => {
   const fr = DOCS.find((d) => d.okf?.id === 'FR-002')!;
   assert.equal(entryLabel(fr), 'FR-002 Validate');
-  assert.equal(entryLabel(DOCS[4]), 'Order Capture');
+  assert.equal(entryLabel(DOCS[4]), 'Loan Checkout');
   assert.equal(showTrustInTree(fr), true, 'human-reviewed');
   assert.equal(showTrustInTree(DOCS[4]), false, 'unverified is the default and not repeated per row');
   assert.deepEqual(typesPresent(DOCS), ['Capability', 'Diagram', 'Reference', 'Requirement', 'Specification']);
@@ -69,7 +69,7 @@ test('matches and display titles', () => {
   assert.ok(matches(legacy, { statuses: ['stable'], trust: ['unverified'] }), 'documents without front matter are unverified');
   assert.ok(!matches(legacy, { statuses: ['draft'], trust: [] }));
   assert.equal(displayTitle(legacy), 'legacy.md');
-  assert.equal(displayTitle(DOCS[4]), 'Order Capture');
+  assert.equal(displayTitle(DOCS[4]), 'Loan Checkout');
 });
 
 test('repository forest: one tree per repository in configured order, unavailable ones kept', () => {

@@ -1,0 +1,4 @@
+KS-0009: raw stdout of the run scripts with no profile, MCP over stdio (2026-12-11T15:54:53Z).
+Input: initialize (id 1), notifications/initialized, tools/list (id 2). stderr discarded. Raw stdout: run-server-sh.stdout, run-server-ps1.stdout.
+run-server.sh: 2 stdout lines, all JSON-RPC: True; ids [1, 2]; tools ['getKnowledgeBaseOverview', 'getRelatedKnowledge', 'ping', 'readKnowledgeBase', 'searchKnowledgeBase']
+run-server.ps1: 2 stdout lines, all JSON-RPC: True; ids [1, 2]; tools ['getKnowledgeBaseOverview', 'getRelatedKnowledge', 'ping', 'readKnowledgeBase', 'searchKnowledgeBase']

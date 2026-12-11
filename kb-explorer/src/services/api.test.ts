@@ -13,20 +13,20 @@ function captureFetch(body: unknown = []): string[] {
 
 test('search functions send filterType and filterTag', async () => {
   const urls = captureFetch();
-  await kbApi.searchKeyword('orders', 20, { type: 'Capability', tag: 'intake' });
-  await kbApi.searchSemantic('orders', 20, { type: 'Requirement' });
-  await kbApi.searchHybrid('orders', 20, { tag: 'fix' });
-  await kbApi.searchHybrid('orders', 20);
-  assert.match(urls[0], /\/search\/keyword\?query=orders&topK=20&filterType=Capability&filterTag=intake$/);
-  assert.match(urls[1], /\/search\/semantic\?query=orders&topK=20&filterType=Requirement$/);
-  assert.match(urls[2], /\/search\/hybrid\?query=orders&topK=20&filterTag=fix$/);
-  assert.match(urls[3], /\/search\/hybrid\?query=orders&topK=20$/);
+  await kbApi.searchKeyword('loans', 20, { type: 'Capability', tag: 'intake' });
+  await kbApi.searchSemantic('loans', 20, { type: 'Requirement' });
+  await kbApi.searchHybrid('loans', 20, { tag: 'fees' });
+  await kbApi.searchHybrid('loans', 20);
+  assert.match(urls[0], /\/search\/keyword\?query=loans&topK=20&filterType=Capability&filterTag=intake$/);
+  assert.match(urls[1], /\/search\/semantic\?query=loans&topK=20&filterType=Requirement$/);
+  assert.match(urls[2], /\/search\/hybrid\?query=loans&topK=20&filterTag=fees$/);
+  assert.match(urls[3], /\/search\/hybrid\?query=loans&topK=20$/);
 });
 
 test('getLinks asks the links endpoint for the document', async () => {
   const urls = captureFetch({ outgoing: [{ target: 'a.md', exists: true }], backlinks: ['b.md'] });
-  const links = await kbApi.getLinks('sample/capabilities/order capture.md');
-  assert.match(urls[0], /\/documents\/links\?path=sample%2Fcapabilities%2Forder\+capture\.md$/);
+  const links = await kbApi.getLinks('sample/capabilities/loan checkout.md');
+  assert.match(urls[0], /\/documents\/links\?path=sample%2Fcapabilities%2Floan\+checkout\.md$/);
   assert.deepEqual(links.backlinks, ['b.md']);
 });
 
@@ -49,10 +49,10 @@ test('getRelations fails when the server does not know the endpoint', async () =
 
 test('search functions send the repository filter; listRepositories asks /repositories', async () => {
   const urls = captureFetch([{ name: 'sample', available: true, documentCount: 3 }]);
-  await kbApi.searchHybrid('orders', 20, { repository: 'handbook' });
+  await kbApi.searchHybrid('loans', 20, { repository: 'handbook' });
   await kbApi.listDocuments('handbook');
   const repos = await kbApi.listRepositories();
-  assert.match(urls[0], /\/search\/hybrid\?query=orders&topK=20&repository=handbook$/);
+  assert.match(urls[0], /\/search\/hybrid\?query=loans&topK=20&repository=handbook$/);
   assert.match(urls[1], /\/documents\?repository=handbook$/);
   assert.match(urls[2], /\/repositories$/);
   assert.deepEqual(repos, [{ name: 'sample', available: true, documentCount: 3 }]);

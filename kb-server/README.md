@@ -1,43 +1,207 @@
 # kb-server
 
-A **Model Context Protocol (MCP)** server, built with Spring Boot and Spring AI, that makes one or
-more knowledge repositories (folders of markdown) available to coding agents (Claude Code, GitHub
-Copilot, Claude Desktop, Cursor), plus a REST API for the [kb-explorer](../kb-explorer) web UI.
+**An MCP and REST server that gives coding agents cited, section-level search over folders of
+markdown.**
 
-How it works in depth: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+kb-server indexes one or more knowledge repositories with hybrid BM25 and semantic search and
+serves them to Claude Code, GitHub Copilot, Claude Desktop, Cursor and any other
+[Model Context Protocol](https://modelcontextprotocol.io) client. It also serves the REST API that
+[kb-explorer](../kb-explorer) reads.
 
-## What it provides
+## At a glance
 
-**Hybrid search, embedded, no external services required**
-- **BM25 keyword search** via embedded Apache Lucene (tokenization, stemming, IDF weighting).
-- **Semantic vector search** via local Ollama embeddings + Lucene HNSW. Optional: without Ollama,
-  search runs BM25-only.
-- **Reciprocal Rank Fusion** combines both rankings, with no weights to tune.
-- **Section-granular indexing**: chunks follow the markdown structure, and every hit carries a
-  stable citation (`repository/path#anchor`, line range).
-
-**Several named knowledge repositories**
-- Each repository has a name and a directory. The name is the prefix of every document path it
-  serves, so hits, citations and resources always say where they come from.
-- Search can be limited to one repository. A repository whose directory is missing is reported as
-  unavailable and the others are still served.
-
-**Four MCP tools**
-
-| Tool | Purpose |
+| | |
 |---|---|
-| `getKnowledgeBaseOverview(repository?, category?, detailed?, type?)` | Orientation, once per session. Compact by default: each repository's categories, then one line per concept with title, path, type, status and trust tier. `detailed=true` adds tags, staleness, description and section anchors; on a large knowledge base, combine it with a filter. `type` lists the documents of one type only. |
-| `searchKnowledgeBase(query, topK?, category?, status?, type?, tag?, repository?, relatedTo?, relatedDepth?)` | One search entry point. Hybrid by default; each hit shows its repository, type, status and trust. `relatedTo` (a path, an `id` or a name) limits the search to that document and the documents related to it, in both directions; `relatedDepth` (1 to 3) widens that. |
-| `readKnowledgeBase(path, anchor?, offset?, limit?)` | Read one cited section, or a whole document with metadata, outline, outgoing links, "cited by" and its typed relations. |
-| `getRelatedKnowledge(entity, relation?, direction?, type?, depth?)` | The documents related to one document through the relations declared in front matter, outgoing and incoming. `entity` is a path, an `id` or a name. Filters: one relation name, one direction, the type of the related documents. `depth` (1 to 3) follows the relations further. |
+| HTTP port | `8091` (profiles `local` and `dev`) |
+| MCP transports | stdio (default profile) · streamable HTTP at `/mcp` |
+| REST API | `/api/kb/**` and `/api/kb/health` (profiles `local` and `dev`) |
+| Runtime | Java 25 · Spring Boot 4.1 · Spring AI 2.0 · Apache Lucene 10 |
+| Embeddings | Ollama, `mxbai-embed-large` by default; optional |
+| Build | Gradle (`./gradlew check`) |
 
-**Open Knowledge Format.** Documents may carry [OKF](https://github.com/GoogleCloudPlatform/open-knowledge-format)
-YAML front matter (type, title, description, tags, status, version, `verified`, `stale_after`,
-`aliases`). The server parses it for filters, trust tiers, staleness and moved-document lookup.
-Documents without front matter are served too. `index.md` and `log.md` are navigation: readable,
-not searched.
+Contents: [Purpose](#purpose) · [Architecture](#architecture) · [Core features](#core-features) ·
+[Run](#run) · [Configuration](#configuration) · [Testing](#testing)
 
-**Relations.** Two more optional front matter keys connect documents:
+## Purpose
+
+kb-server is a **thin adapter**, not a knowledge store of its own. The source of truth stays in the
+markdown files on disk. The server adds a fast, citable retrieval layer and exposes it over MCP and
+REST.
+
+Everything runs **in one JVM process with no external services required**. The search index is
+embedded (Apache Lucene), keyword search always works, and semantic search joins in when a local
+Ollama is reachable.
+
+The design principles:
+
+1. **Agent-facing first.** Few powerful tools, citation-centric results, markdown responses and
+   in-band guidance. The retrieval internals serve that, not the reverse.
+2. **Embedded and local by default.** No vector database and no search service to operate. Nothing
+   leaves the machine unless you configure it to.
+3. **Graceful, honest degradation.** Without Ollama, search keeps working as BM25 and says so.
+   Without a repository directory, the other repositories are still served.
+4. **Measured.** No retrieval change ships without an eval number behind it.
+5. **Any knowledge, many repositories.** Nothing in the server knows about a particular domain. The
+   repositories it serves are configuration.
+
+## Architecture
+
+![kb-server packages: MCP tools and the REST API use the index and the document layer, which reads the knowledge repositories](docs/images/kb-server-architecture.svg)
+
+Three things cross the process boundary:
+
+1. **Clients and the server.** Agents speak MCP, either over stdio (the agent starts the server as
+   a subprocess) or over HTTP (a long-running server, for example under Docker Compose). kb-explorer
+   uses REST.
+2. **The server and the knowledge repositories.** Plain, read-only file I/O, at startup and on
+   demand.
+3. **The server and Ollama.** An optional outbound call. The server is useful without it.
+
+### Knowledge repositories
+
+The server serves any number of named repositories (`knowledge.repositories`, see
+[Configuration](#configuration)). Every document path starts with its repository's name:
+`handbook/concepts/onboarding.md` is `concepts/onboarding.md` under the `handbook` repository's
+directory. Citations, links, aliases and `kb://` resources from different repositories therefore
+never collide, and every search hit says where it came from. A repository whose directory does not
+exist is reported as unavailable, and the others are still served. Paths from requests are resolved
+inside a configured repository only.
+
+### How an agent uses it
+
+Coding agents search iteratively. They run the loop they use on source code (glob, grep, read),
+here shaped for documentation:
+
+```
+orient ──► search ──► read the cited section ──► cite and act ──► (repeat)
+```
+
+The contract that keeps the loop tight is the **citation**. Every search hit carries a stable
+`repository/path#anchor`, a heading breadcrumb and the source line range. The agent can quote that
+citation in code comments, pull requests and reviews, and the same `path#anchor` is the argument to
+`readKnowledgeBase`, so every hit is one call away from its full context. That is why the server
+returns section hits with citations rather than anonymous token-window chunks.
+
+Choices that matter for agents:
+
+- **No retrieval knobs.** There is no `keywordWeight`, `semanticWeight` or `similarityThreshold`.
+  Agents ask questions; the server picks the strategy.
+- **Markdown, not JSON.** Tools return markdown text. Models parse a compact cited list more
+  reliably than nested records, and it renders well in client UIs.
+- **In-band next steps.** Search answers end with how to read a result in full; empty results
+  suggest reformulations and point at `getKnowledgeBaseOverview()`.
+- **Honest mode reporting.** Each search says whether it ran hybrid or BM25-only.
+
+### Retrieval engine
+
+**The unit of retrieval is the section.** Documents are split by markdown structure, not by a fixed
+token window (`SectionChunker`, `MarkdownParser`, `MarkdownAnchors`):
+
+- One chunk per heading, covering the text up to the next heading of any level.
+- Each chunk (`SectionChunk`) carries everything a citation needs: the path with its repository
+  prefix, a GitHub-style anchor, the breadcrumb (`doc > H1 > H2 > …`), the section title and level,
+  the 1-based start and end lines, and the document's metadata.
+- Sections shorter than `min-section-chars` (default 200) merge into a neighbour; the larger of the
+  two keeps the citation.
+- Sections longer than `max-section-chars` (default 6000) split at blank lines outside fenced code
+  blocks. Continuation parts keep the section's anchor and get a `[<breadcrumb> (cont.)]` prefix.
+
+Keyword search, vector search and `readKnowledgeBase` all address the same unit, which keeps fusion
+and citations coherent.
+
+**Indexing at startup.** `KnowledgeIndexService.rebuild()` runs on `ApplicationReadyEvent`:
+
+1. `DocumentRepository` walks every available repository and reads every document.
+2. `SectionChunker` turns each document into section chunks.
+3. `EmbeddingService` embeds the chunk texts if embeddings are enabled and Ollama is reachable,
+   serving unchanged chunks from its disk cache.
+4. The chunks are written to an in-memory Lucene index (`ByteBuffersDirectory`): analysed `body` and
+   `title` fields for BM25 (EnglishAnalyzer), a cosine `KnnFloatVectorField` when a vector is
+   present, keyword fields for the filters (`category`, `status`, `type`, `tag`, `repository`) and
+   stored fields for rendering.
+5. The new index is published as an immutable snapshot and the previous one is closed. Rebuilds are
+   synchronized and swap atomically, so a reader never sees a half-built index.
+
+**Querying.** `searchKnowledgeBase` runs two retrievers and fuses their rankings:
+
+![Retrieval pipeline: BM25 and vector search, fused by Reciprocal Rank Fusion, one hit per section, top K](docs/images/retrieval-pipeline.svg)
+
+BM25 scores are unbounded and cosine similarities lie between 0 and 1, so any weighted sum of the
+two is arbitrary. Reciprocal Rank Fusion (`score(d) = Σ 1 / (60 + rank)`) fuses by rank instead:
+only the ordering matters, and there is nothing to tune. A `relatedTo` scope is one more filter
+inside both retrievers, so `topK` is filled with the best sections of the scope rather than cleaned
+up after an unrestricted search. BM25 statistics (IDF) are computed over all repositories together;
+use the `repository` filter for a focused search in one of them. Excerpts are about 400 characters.
+
+**Embeddings: optional, cached, graceful.** `EmbeddingService` wraps Spring AI's Ollama
+`EmbeddingModel`:
+
+- **Instruction prefixes.** Retrieval-tuned models expect distinct query and document prefixes and
+  do worse without them. They are configurable per model (see [Configuration](#configuration)).
+- **Content-hash disk cache.** `.kb-index/embedding-cache-<model>.json`, keyed by
+  `SHA-256(model · prefix · text)`. A restart embeds only new or changed sections, and switching
+  models re-embeds transparently.
+- **Graceful degradation.** If embeddings are disabled or Ollama is unreachable, indexing and search
+  fall back to BM25-only for that run, and every search answer reports the `BM25 keyword only` mode.
+
+### MCP wiring
+
+- Tools are methods annotated `@Tool` on Spring `@Component`s, collected by
+  `MethodToolCallbackProvider` in `McpToolsConfig`. Parameter names survive compilation (the
+  `-parameters` compiler flag), so the MCP schema is meaningful.
+- Resources and prompts are registered as beans in `KbMcpFeaturesConfig`.
+- The contact surface with Spring AI is small: the MCP transport and `@Tool` registration. The
+  retrieval logic is framework-agnostic (Lucene and a thin embedding client).
+
+### Operational model and limits
+
+- **Stateless across restarts** apart from the embedding cache. The index is rebuilt from disk at
+  every start.
+- **The index is a startup snapshot.** Editing a document while the server runs does not re-index
+  it: there is no file watcher, so restart to pick up changes.
+- **MCP resources are also a startup snapshot**, listed once.
+- **The link and relation graphs follow the index.** Each index build drops them, and they are
+  rebuilt from the documents on first use.
+- **No authentication.** It is a developer tool that trusts its local environment. Do not expose it
+  publicly.
+
+### Code map
+
+| Package | Responsibility |
+|---|---|
+| `io.kbserver` | Spring Boot entry point (`KbServerApplication`), OTLP log export (`OpenTelemetryLogging`). |
+| `io.kbserver.kb` | The knowledge tools (`KnowledgeBaseTools`, `RelatedKnowledgeTool`), tool registration (`McpToolsConfig`), resources and prompts (`KbMcpFeaturesConfig`), plain-text tool results (`PlainTextResultConverter`). |
+| `io.kbserver.tools` | `HealthTools` (`ping`). |
+| `io.kbserver.index` | Lucene index, hybrid search and RRF (`KnowledgeIndexService`), chunking (`SectionChunker`, `SectionChunk`), embeddings (`EmbeddingService`), settings (`KnowledgeIndexProperties`). |
+| `io.kbserver.docs` | Repositories (`RepositoryProperties`, `KnowledgeRepository`), document discovery and I/O (`DocumentRepository`, `DocumentFileUtils`), markdown (`MarkdownParser`, `MarkdownAnchors`), front matter (`FrontMatter`, `OkfMetadata`), links (`ConceptLinks`) and relations (`ConceptRelations`, `RelationProperties`). |
+| `io.kbserver.api` | REST API for kb-explorer (`KnowledgeApiController`). |
+
+## Core features
+
+### MCP tools
+
+| Tool | When an agent calls it | What it returns |
+|---|---|---|
+| `getKnowledgeBaseOverview(repository?, category?, detailed?, type?)` | Once at the start of a session; again with a filter and `detailed=true` to look closer at one area. | Index statistics and the repositories (unavailable ones marked). Compact by default: each repository's categories with counts, then one line per document with title, path, type, status, trust tier and a STALE marker. `detailed=true` adds tags, version, a one-line summary and the section anchors. `category` is a top-level folder, `type` a document type. An unknown repository, category or type lists the known ones. The compact default keeps a few hundred documents within MCP clients' tool-output limits. |
+| `searchKnowledgeBase(query, topK?, category?, status?, type?, tag?, repository?, relatedTo?, relatedDepth?)` | For any "where do the docs say…" question. | The top section hits (`topK` 5 by default, at most 20), each labelled with its repository, `path#anchor` citation, breadcrumb, line range, type, status, trust and an excerpt. Hybrid by default; states its mode and how many further matches exist. `relatedTo` (a path, an `id` or a name) limits the search to that document and the documents related to it, in both directions; `relatedDepth` (1 to 3) widens that. An unknown repository gives an empty result that lists the known ones. An unknown or ambiguous `relatedTo` returns no results and says why; it never falls back to searching everything. |
+| `readKnowledgeBase(path, anchor?, offset?, limit?)` | To read a cited section, or a whole document, before relying on it. | The exact section text with its line range, or the whole document with its metadata, repository, names, outline, outgoing links, "cited by" and typed relations. `offset` and `limit` page through long documents by character. |
+| `getRelatedKnowledge(entity, relation?, direction?, type?, depth?)` | For "what does this depend on", "which guides cover this": questions that follow a relationship instead of matching text. | The documents related to `entity` (a path, an `id` or a name), grouped by direction and relation name, with path, title, type and status. `depth` (default 1, at most 3) follows the relations further and states the distance. Unresolved targets are listed as such. An unknown entity is a tool error; a name shared by several documents lists the candidates. |
+| `ping` | To check that the client discovered the tools. | `pong` |
+
+MCP clients that cache the tool list need a reconnect to see a newly added tool.
+
+### Open Knowledge Format
+
+Documents may carry [Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format)
+YAML front matter: `type`, `title`, `description`, `tags`, `status`, `version`, `verified`,
+`stale_after` and `aliases`. The server uses it for filters, trust tiers, staleness and lookup of
+moved documents (`aliases` are the former ids of a moved document). Documents without front matter are served too.
+`index.md` and `log.md` are navigation: readable, not searched.
+
+### Relations
+
+Search finds text that resembles a question; it cannot follow a relationship. For that, documents
+declare typed relations in front matter, and `ConceptRelations` holds them as a graph:
 
 ```yaml
 id: loan-lifecycle
@@ -46,122 +210,201 @@ relations:                           # relation name -> one target or a list
   dependsOn: [catalogue, membership] # a target is a path, an id or a name
 ```
 
-- Relation names and types are free text. The server gives none of them a meaning, and it does not
-  validate them; check your own vocabulary in the knowledge repository's CI if you want one.
-- A target is tried as a path (`<repository>/<path>`, `/<path from the repository root>` or
-  relative to the document), then as an `id`, then as a name. Ids and names ignore case. When an id
-  or name exists in several repositories, the declaring document's own repository wins.
-- A target that matches no document is listed as unresolved; it is never an error.
-- **Existing keys as relations.** `knowledge.relations.keys` (environment
-  `KNOWLEDGE_RELATIONS_KEYS=partOf,owner`) names front matter keys to read as relations. For a
-  document with `partOf: /concepts/catalogue.md` the relation is `partOf`, and its value (one
-  text or a list) gives the targets, resolved as above. Keys are matched exactly as written; `relations` and `names`, in any case, cannot be configured.
-  A `relations` block still counts; the same relation from both is listed once. The list applies
-  to all repositories and is empty by default. Choose keys that hold references: a key with free
-  text only produces unresolved targets.
-- `getRelatedKnowledge("Loans")` lists what the loan lifecycle depends on and what depends on,
-  explains or decides it. `getKnowledgeBaseOverview(type="Guide")` lists all guides.
-- `searchKnowledgeBase("grace period", relatedTo="Loans")` searches only the loan lifecycle and the
-  documents related to it, and says how many documents that was. An unknown `relatedTo` returns no
-  results and says so; it never falls back to searching everything.
-- MCP clients that cache the tool list need a reconnect to see `getRelatedKnowledge`.
+- **The documents stay the source of truth.** The graph is built in memory from the front matter on
+  first use after each index build. Nothing is written.
+- **The vocabulary belongs to the repositories.** Relation names and document types are free text.
+  The server gives none of them a meaning, validates none and derives no inverse or transitive
+  relations. Check your vocabulary in the knowledge repository's own CI if you want one.
+- **A target is a path, an `id` or a name**, tried in that order. A path is
+  `<repository>/<path>`, `/<path from the repository root>` or relative to the declaring document.
+  Ids and names ignore case. When an id or name exists in several repositories, the declaring
+  document's own repository wins; if it is still ambiguous, the target stays unresolved. Targets
+  only match known documents, so a target cannot reach outside the repositories.
+- **Unresolved targets are kept and marked**, like broken links; they are never an error. A
+  `relations` value that is not a mapping is ignored.
+- **Walks go one direction at a time**, breadth first, up to three steps. A document is listed at
+  its shortest distance, once per relation name that reaches it there, and the start document is
+  never listed, so cycles end. For a `relatedTo` search, each direction is walked on its own.
+- **Existing keys as relations.** `knowledge.relations.keys` names front matter keys to read as
+  relations, for example `partOf` and `owner`. For a document with
+  `partOf: /concepts/catalogue.md`, the relation is `partOf` and its value (one text or a list)
+  gives the targets, resolved as above. Keys are matched exactly as written; `relations` and
+  `names`, in any case, cannot be configured. A `relations` block still counts, and the same
+  relation from both is listed once. The list applies to all repositories and is empty by default.
+  Choose keys that hold references: a key with free text only produces unresolved targets.
 
-**MCP resources and prompts**
-- Every document is an MCP **resource** (`kb://<repository>/<path>`).
-- **Prompts** for spec-driven work: `implement-from-spec`, `validate-against-spec`.
+Examples with the sample repository: `getRelatedKnowledge("Loans")` lists what the loan lifecycle
+depends on and what depends on, explains or decides it. `getKnowledgeBaseOverview(type="Guide")`
+lists all guides. `searchKnowledgeBase("grace period", relatedTo="Loans")` searches only the loan
+lifecycle and the documents related to it, and says how many documents that was.
 
-## Prerequisites
+### Resources and prompts
 
-- **Java 25** (the Gradle toolchain resolves it)
-- **Ollama** (optional, for semantic search): install from https://ollama.com, then
-  `ollama pull mxbai-embed-large`
+- **Resources.** Every document is an MCP resource, `kb://<repository>/<path>`. Clients such as
+  Claude Code and Claude Desktop can attach a whole document to a conversation without a tool call.
+- **Prompts.** Two reusable workflows for spec-driven work:
+  - `implement-from-spec(spec, feature)`: read the spec, restate its constraints with citations,
+    write tests first, implement traceably and report gaps in the spec.
+  - `validate-against-spec(file, spec)`: compare code with the governing spec section by section
+    and report findings as severity, location, citation and fix, including what already complies.
 
-## Quick start
+### REST API
+
+Served under `/api/kb` with the `local` and `dev` profiles, for kb-explorer.
+
+| Endpoint | Returns |
+|---|---|
+| `GET /repositories` | `[{name, available, documentCount}]`, without host paths |
+| `GET /documents?repository=` | Document metadata, optionally of one repository |
+| `GET /documents/read?path=` | The document's content |
+| `GET /documents/sections?path=` | Its section outline |
+| `GET /documents/links?path=` | Its outgoing links and backlinks |
+| `GET /documents/relations?path=` | `{names, outgoing: [{relation, target, title, targetText}], incoming: [{relation, source, title}]}`, one step. An unresolved target has `target` and `title` null. Empty lists for an unknown path. |
+| `GET /search/keyword?query=&repository=` | BM25 hits, each with its `repository` |
+| `GET /search/semantic?query=&repository=` | Vector hits |
+| `GET /search/hybrid?query=&repository=` | Fused hits |
+| `GET /health` | Status and document count |
+
+An unknown `repository` is a `400` with an RFC 7807 `application/problem+json` body. CORS allows the
+Vite dev server origins `http://localhost:5173` to `5177`.
+
+## Run
+
+Prerequisites:
+
+- **Java 25.** The Gradle toolchain resolves it.
+- **Ollama**, optional, for semantic search: install it from https://ollama.com, then
+  `ollama pull mxbai-embed-large`.
+
+**Over stdio**, the way an MCP client starts it:
 
 ```bash
-# Linux/macOS
-./run-server.sh
-# Windows
-.\run-server.ps1
+./run-server.sh        # Linux and macOS
+.\run-server.ps1       # Windows
 ```
 
-This builds the jar and starts the server over **stdio**, serving the bundled sample repository.
-To serve your own repositories, set them in `src/main/resources/application.yml` or with
-environment variables:
+The script builds the jar (without tests) and starts the server over stdio, serving the bundled
+sample repository. To serve your own:
 
 ```bash
 KNOWLEDGE_REPOSITORIES_0_NAME=handbook KNOWLEDGE_REPOSITORIES_0_PATH=/path/to/handbook ./run-server.sh
 ```
 
-To run it as a long-lived HTTP server (MCP at `http://localhost:8091/mcp`, REST at `/api/kb`), use
-the `local` profile: `./gradlew bootRun --args='--spring.profiles.active=local'`, or Docker Compose
-from the repository root. The REST API serves kb-explorer: document list, content, sections,
-links, and `GET /api/kb/documents/relations?path=` for a document's names and typed relations (see
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+**Over HTTP**, as a long-running server with MCP at `http://localhost:8091/mcp` and the REST API at
+`/api/kb`:
+
+```bash
+./gradlew bootRun --args='--spring.profiles.active=local'
+```
+
+**With Docker Compose**, together with kb-explorer: `docker compose up -d --build` from the
+repository root (see the [root README](../README.md#quick-start)). The image runs the `dev`
+profile.
 
 ### Register it with an MCP client
 
-**Claude Code** (`.mcp.json`), HTTP:
+**Claude Code** (`.mcp.json`), over HTTP:
+
 ```json
 { "mcpServers": { "knowledge": { "type": "http", "url": "http://localhost:8091/mcp" } } }
 ```
 
-**Claude Code / Claude Desktop**, stdio (the client starts the server):
+**Claude Code or Claude Desktop**, over stdio (the client starts the server):
+
 ```json
 { "mcpServers": { "knowledge": { "command": "/path/to/knowledge-server/kb-server/run-server.sh" } } }
 ```
 
-**VS Code / Copilot** (`.vscode/mcp.json`):
+**VS Code and GitHub Copilot** (`.vscode/mcp.json`):
+
 ```json
 { "servers": { "knowledge": { "type": "http", "url": "http://localhost:8091/mcp" } } }
 ```
 
 ## Configuration
 
+All settings live in `src/main/resources/application.yml` and can be overridden by profile files,
+environment variables or a `.env` file in the working directory.
+
 ```yaml
 knowledge:
-  repositories:
-    - name: handbook              # lowercase, unique: [a-z0-9][a-z0-9._-]*
-      path: ../handbook           # absolute, or relative to the working directory
+  repositories:                 # name = path prefix; path = directory (absolute or relative)
+    - name: handbook
+      path: ../handbook
+    - name: decisions
+      path: /srv/knowledge/adr
+  relations:
+    keys: [partOf, owner]       # front matter keys read as relations; none by default
   index:
-    cache-dir: .kb-index          # persistent embedding cache
+    cache-dir: .kb-index          # embedding cache
+    min-section-chars: 200        # merge smaller sections with a neighbour
+    max-section-chars: 6000       # split larger sections at paragraph boundaries
     embeddings:
       enabled: true               # false = BM25-only, no Ollama needed
+      query-prefix: "Represent this sentence for searching relevant passages: "
+      document-prefix: ""
+      batch-size: 16
+
+spring:
+  ai:
+    ollama:
+      base-url: http://localhost:11434
+      embedding:
+        options:
+          model: mxbai-embed-large
 ```
 
-The full list, including chunking and embedding-model settings, is in
-[docs/ARCHITECTURE.md §6](docs/ARCHITECTURE.md#6-configuration--operations).
+The default configuration serves the sample repository, `../examples/sample-knowledge`, as
+`sample`. Repository names are lowercase (`[a-z0-9][a-z0-9._-]*`) and unique; a bad or duplicate
+name fails startup. The environment form is `KNOWLEDGE_REPOSITORIES_0_NAME` and
+`KNOWLEDGE_REPOSITORIES_0_PATH`, then `_1_` and so on, and `KNOWLEDGE_RELATIONS_KEYS=partOf,owner`.
 
-| Profile | Purpose |
-|---|---|
-| _(default)_ | MCP server over stdio, no web server |
-| `local` | MCP over HTTP and the REST API on :8091, with debug logging |
-| `dev` | MCP over HTTP and the REST API on :8091 (used by Docker Compose) |
+**Changing the embedding model** also means setting its prefixes:
 
-OTLP export of traces, metrics and logs is off unless `OTLP_EXPORT_ENABLED=true`
-(endpoint `OTLP_ENDPOINT`, default `http://localhost:4318`).
+| Model | `query-prefix` | `document-prefix` |
+|---|---|---|
+| `mxbai-embed-large` (default) | `Represent this sentence for searching relevant passages: ` | _(none)_ |
+| `nomic-embed-text` | `search_query: ` | `search_document: ` |
+| `bge-m3` | _(none)_ | _(none)_ |
+| `snowflake-arctic-embed2` | `query: ` | _(none)_ |
 
-## Testing and retrieval evaluation
+**Profiles:**
+
+| Profile | Web server | Purpose |
+|---|---|---|
+| _(default)_ | none | MCP over stdio: what a client starts as a subprocess. |
+| `local` | reactive, :8091 | MCP over HTTP and the REST API, with debug logging. |
+| `dev` | reactive, :8091 | MCP over HTTP and the REST API, as run by Docker Compose. |
+
+**Telemetry.** Traces, metrics and logs are exported over OTLP only when
+`OTLP_EXPORT_ENABLED=true`, to `OTLP_ENDPOINT` (default `http://localhost:4318`). Trace sampling is
+`TRACING_SAMPLING_PROBABILITY` (default `0.1`), and `DEPLOYMENT_ENVIRONMENT` (default `local`) is
+added to the resource attributes.
+
+## Testing
 
 ```bash
 ./gradlew check
 ```
 
-The suite includes a **retrieval eval** (`RetrievalEvalTest`): golden queries against the sample
-repository, computing document-level recall@5 and MRR for BM25-only retrieval (no Ollama needed).
-The build fails if either drops below its floor. To evaluate your own repository with your own
-golden set:
+One class: `./gradlew test --tests 'io.kbserver.<package>.<Class>'`. `RepositoryNeutralityTest`
+keeps the repository free of names of any particular knowledge repository.
+
+**Retrieval eval.** `RetrievalEvalTest` (tagged `eval`) runs golden queries against a knowledge
+repository and computes document-level recall@5 and MRR for BM25-only retrieval, so it needs no
+Ollama. The build fails if either drops below its floor. By default it runs
+`src/test/resources/retrieval-evals/golden-queries.yaml` against the sample repository. To evaluate
+your own repository, keep a golden set next to it and run:
 
 ```bash
 ./gradlew test --tests '*RetrievalEvalTest' \
   -Pkb.eval.repository=<name>=<directory> -Pkb.eval.golden=<golden-queries.yaml>
 ```
 
-## Development
+A golden file may set its own floors (`baseline: {recallAt5, mrr}`) and list top-level folders that
+need no query (`excludeFolders`). A change to retrieval (analyzer, chunking, fusion, embedding
+model, prefixes) re-runs the eval and moves the floors: up on improvement, never silently down.
 
-Add a tool: annotate a method with `@Tool` in a `@Component` and register the class in
-`McpToolsConfig`. Parameter names are preserved via the `-parameters` compiler flag.
-
-Packages: `io.kbserver.index` (Lucene index, chunker, embeddings, RRF), `io.kbserver.kb` (MCP tools,
-resources, prompts), `io.kbserver.docs` (repositories, document I/O, markdown, front matter, links, relations),
-`io.kbserver.api` (REST API for kb-explorer).
+**Adding a tool.** Annotate a method with `@Tool` on a `@Component`, list the component in
+`McpToolsConfig.tools(...)`, and add the tool to the [MCP tools](#mcp-tools) table: the
+[documentation check](../tools/docs-check) fails until the table and the code agree.

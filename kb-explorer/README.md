@@ -1,54 +1,87 @@
 # kb-explorer
 
-A React web UI for browsing and searching the knowledge repositories served by
-[kb-server](../kb-server).
+**A web UI for browsing and searching the knowledge repositories that
+[kb-server](../kb-server) serves.**
 
-## Features
+## At a glance
 
-- **Repositories**: with several knowledge repositories, the folder view has a section per
+| | |
+|---|---|
+| Port | `5173` with `npm run dev` · `8097` on the host with Docker Compose (nginx on `80` in the container) |
+| Talks to | kb-server's REST API, `/api/kb` |
+| Stack | React 19 · TypeScript · Vite 7 · TanStack Query 5 · Tailwind CSS 4 · react-markdown with remark-gfm · react-syntax-highlighter · Mermaid · lucide-react |
+| Tests | `npm test`: `node:test` for the logic, Vitest and Testing Library for the components |
+
+## Purpose
+
+kb-server answers coding agents over MCP. kb-explorer gives people the same knowledge: they browse
+the repositories as a tree, search them with the same hybrid search an agent uses, and read
+documents with their metadata, links and relations. It reads everything through kb-server's REST
+API and keeps no state of its own; the markdown files stay the source of truth.
+
+## Architecture
+
+![kb-explorer architecture: the App shell, components, okf logic, theme tokens and the services that call kb-server's REST API](docs/images/kb-explorer-architecture.svg)
+
+- `App.tsx` is the shell: a header with the search bar, the tree on the left, the document or the
+  search results in the middle, and the table of contents, relations and links on the right. The
+  open document is in the URL (`?doc=<path>#anchor`), so deep links work.
+- `components/` render; `okf/` decides. The sidebar trees, search parameters, link resolution,
+  relations, the document header and status logic are pure functions in `src/okf/`, each with its
+  own `*.test.ts`, so the behaviour is tested without a browser.
+- `services/api.ts` is the REST client, and `services/queries.ts` holds the TanStack Query
+  definitions that several components share.
+- In development Vite proxies `/api` to kb-server. In Docker, nginx serves the built app and
+  proxies `/api/` and `/mcp` to kb-server.
+
+```
+src/
+├── App.tsx              # the shell
+├── components/          # TreeView, SearchBar, SearchResults, DocumentViewer, DocumentHeader,
+│                        # TableOfContents, RelationsPanel, LinksPanel, MermaidDiagram, Badges
+├── okf/                 # pure logic: sidebar, search, searchSession, links, relations, header,
+│                        # status, keyboard
+├── services/            # api.ts (the /api/kb client), queries.ts (shared queries)
+├── theme/               # tokens.css and the style and contrast tests
+├── types/               # API types
+└── utils/               # front matter parsing
+```
+
+## Core features
+
+- **Repositories.** With several knowledge repositories, the folder view has a section per
   repository (unavailable ones are shown disabled), search can be limited to one repository, and
   every result and document shows its repository.
-- **Two tree views**: concepts grouped by OKF type (capabilities by maturity, requirements by id),
+- **Two tree views.** Concepts grouped by OKF type (capabilities by maturity, requirements by id),
   or the folder structure with each folder's `index.md` as its entry. Filter chips by status and
   trust tier.
-- **Search**: keyword (BM25), semantic (embeddings) or hybrid (rank-fused), with type, tag and
-  repository filters. `/` focuses the search, `Esc` clears it, and "Back to results" returns from
-  an opened document.
-- **Documents**: markdown with GitHub-flavoured tables, syntax-highlighted code and Mermaid
+- **Search.** Keyword (BM25), semantic (embeddings) or hybrid (rank-fused), with type, tag and
+  repository filters. `/` focuses the search, `Esc` clears it, and "Back to results" returns from an
+  opened document.
+- **Documents.** Markdown with GitHub-flavoured tables, syntax-highlighted code and Mermaid
   diagrams; an OKF header (type, status, trust, staleness, tags, sources); a table of contents;
-  outgoing links and "cited by". Links between documents open in the explorer, and `?doc=<path>#anchor`
-  deep links work.
-- **Relations**: the typed relations a document declares in its front matter, grouped by relation
+  outgoing links and "cited by". Links between documents open in the explorer.
+- **Relations.** The typed relations a document declares in its front matter, grouped by relation
   name, and the relations other documents declare to it ("Related from"), each opening its
-  document; a target that matches no document is struck through. The header shows the document's
+  document. A target that matches no document is struck through. The header shows the document's
   other names ("Also known as"). Both come from `GET /api/kb/documents/relations`; with a server
-  that lacks the endpoint they are simply not shown.
-- **Design tokens**: colours and font sizes come only from `src/theme/tokens.css` (dark only).
+  that lacks the endpoint they are not shown.
+- **Design tokens.** Colours and font sizes come only from `src/theme/tokens.css` (dark theme).
   `src/theme/styleRules.test.ts` and `src/theme/contrast.test.ts` enforce the rules and WCAG
   contrast.
 
-## Tech stack
+## Run
 
-React 19, TypeScript, Vite, TanStack Query, Tailwind CSS 4, react-markdown with remark-gfm,
-react-syntax-highlighter, Mermaid, lucide-react. Tests: `node:test` for the logic in `src/okf/`,
-`src/services/` and `src/theme/`, Vitest with Testing Library for the components.
-
-## Development
+**Development**, against a kb-server on `http://localhost:8091`:
 
 ```bash
-npm install
-npm run dev        # http://localhost:5173
+cd ../kb-server && ./gradlew bootRun --args='--spring.profiles.active=local'   # in one terminal
+npm install && npm run dev                                                       # in another: http://localhost:5173
 ```
 
-The dev server proxies `/api` to a kb-server on `http://localhost:8091` (set `KB_SERVER_URL` to
-change it). Start the server with its HTTP profile:
-
-```bash
-cd ../kb-server && ./gradlew bootRun --args='--spring.profiles.active=local'
-```
-
-The app calls the relative `/api/kb` by default. To call a server directly instead, build with
-`VITE_KB_API_URL=http://host:8091/api/kb` (kb-server allows CORS from `localhost:5173`–`5177`).
+**Docker.** The `Dockerfile` builds the app (type check and bundle) and serves `dist/` with nginx,
+which proxies `/api/` and `/mcp` to `kb-server:8091`. The root `docker-compose.yml` runs both
+components; the UI is then on http://localhost:8097.
 
 | Command | What it does |
 |---|---|
@@ -56,20 +89,22 @@ The app calls the relative `/api/kb` by default. To call a server directly inste
 | `npm test` | Logic tests (`node:test`) and component tests (Vitest) |
 | `npm run build` | Tests, type check and production build into `dist/` |
 | `npm run lint` | ESLint |
+| `npm run preview` | Serve the production build locally |
 
-## Docker
+## Configuration
 
-`Dockerfile` builds the app and serves `dist/` with nginx, which proxies `/api/` and `/mcp` to
-`kb-server:8091`. The root `docker-compose.yml` runs both; the UI is on http://localhost:8097.
+| Setting | Where | Default | Purpose |
+|---|---|---|---|
+| `KB_SERVER_URL` | environment of `npm run dev` | `http://localhost:8091` | Where the Vite dev server proxies `/api` |
+| `VITE_KB_API_URL` | environment at build time | `/api/kb` (relative) | Call a kb-server directly instead, e.g. `http://host:8091/api/kb` |
+| `UI_PORT` | root `.env`, Docker Compose | `8097` | Host port of the nginx container |
 
-## Project structure
+When the app calls a kb-server directly from the Vite dev server, kb-server allows CORS from
+`http://localhost:5173` to `5177`.
 
-```
-src/
-├── App.tsx              # shell: header with search, tree, document or results, TOC, relations and links
-├── components/          # TreeView, SearchBar, SearchResults, DocumentViewer, DocumentHeader, …
-├── okf/                 # pure logic: sidebar trees, search params, links, relations, header, status
-├── services/api.ts      # the /api/kb client
-├── theme/               # design tokens and their tests
-└── types/               # API types
+## Testing
+
+```bash
+npm test                                  # everything
+npx vitest run src/okf/sidebar.test.ts    # one file
 ```

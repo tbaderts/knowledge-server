@@ -6,7 +6,9 @@ The `spec-*` skills and the spec-reviewer read this file for what is specific to
 
 - `README.md`: what the two components do, Docker Compose, configuration (`KB_REPO_*`), MCP clients
   and the retrieval eval.
-- `kb-server/README.md` and `kb-explorer/README.md`.
+- `kb-server/README.md`: purpose, architecture (retrieval engine, MCP wiring, limits, code map),
+  the MCP tools, relations, the REST API, run and configuration. `kb-explorer/README.md`: the same
+  structure for the UI.
 - Architecture policies: `specs/policies/architecture-policies.md` (P-01 … P-08).
 - The oms repository documents how it uses the server: `oms-knowledge-base/tools/knowledge-server.md`
   and `tools/retrieval-evals/oms-golden-queries.yaml`. They are useful context, but nothing
@@ -42,6 +44,11 @@ There is no code generation. The contracts are the MCP tool names, parameters an
     `-Pkb.eval.repository=<name>=<dir> -Pkb.eval.golden=<file>`.
 - **kb-explorer:** `cd kb-explorer && npm test`. It runs `node --test` over `src/**/*.test.ts`, then
   vitest through `scripts/run-vitest.mjs`. One file: `npx vitest run src/okf/sidebar.test.ts`.
+- **Documentation:** `node tools/docs-check/docs-check.mjs` checks the README structure, the SVG
+  diagrams, relative links, retired terms, the MCP tool table against the `@Tool` names and the
+  stated ports against the configuration; `npm --prefix tools/docs-check test` runs its tests. CI
+  (`.github/workflows/docs.yml`) runs both. A change to a tool or a port updates the README in the
+  same ticket (P-08).
 
 ## Correctness hazards to check in review
 

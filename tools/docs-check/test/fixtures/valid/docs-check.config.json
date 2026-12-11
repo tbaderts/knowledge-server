@@ -1,0 +1,21 @@
+{
+  "root": {
+    "file": "README.md",
+    "minSvg": 2,
+    "sections": ["Overview", "Architecture", "Components", "Quick start", "Configuration", "MCP clients", "Development"]
+  },
+  "components": {
+    "modules": ["comp-a"],
+    "minSvg": 1,
+    "sections": ["Purpose", "Architecture", "Core features", "Run", "Configuration"]
+  },
+  "linkChecked": ["README.md", "*/README.md", "specs/project.md"],
+  "retiredTerms": ["old-tool-name", "migrated from"],
+  "liveDocs": ["README.md", "*/README.md", "specs/project.md", "docker-compose.yml", "scripts/**"],
+  "tools": { "readme": "comp-a/README.md", "section": "MCP tools", "sources": "comp-a/src/main/java/**/*.java" },
+  "ports": [
+    { "readme": "comp-a/README.md", "pattern": "\\|\\s*HTTP port\\s*\\|\\s*`?(\\d+)", "source": "comp-a/src/main/resources/application.yml", "sourcePattern": "(?m)^server:\\s*\\n\\s+port:\\s*(\\d+)" },
+    { "readme": "README.md", "pattern": "MCP endpoint[^|]*\\|\\s*http://localhost:(\\d+)", "source": "docker-compose.yml", "sourcePattern": "SERVER_PORT:-(\\d+)" },
+    { "readme": "README.md", "pattern": "Web UI[^|]*\\|\\s*http://localhost:(\\d+)", "source": "docker-compose.yml", "sourcePattern": "UI_PORT:-(\\d+)" }
+  ]
+}

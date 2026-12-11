@@ -85,10 +85,9 @@ try {
     $list = @{ jsonrpc = '2.0'; id = 2; method = 'tools/list'; params = @{} } | ConvertTo-Json -Depth 3
     $tools = (Read-JsonRpc (Invoke-WebRequest "$server/mcp" -Method Post -Headers $headers -Body $list -UseBasicParsing)).result.tools.name
     Write-Host "      tools: $($tools -join ', ')"
-    foreach ($t in 'searchKnowledgeBase', 'readKnowledgeBase', 'getKnowledgeBaseOverview') {
+    foreach ($t in 'searchKnowledgeBase', 'readKnowledgeBase', 'getKnowledgeBaseOverview', 'getRelatedKnowledge', 'ping') {
         Check "tools/list contains $t" ($tools -contains $t)
     }
-    Check 'tools/list contains no searchOrders' (-not ($tools -contains 'searchOrders'))
 
     # --- kb-explorer and its proxy ---
     $page = Invoke-WebRequest "$ui/" -UseBasicParsing

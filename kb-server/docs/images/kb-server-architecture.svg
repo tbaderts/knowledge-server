@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" width="1200" height="700" role="img" aria-label="kb-server packages. MCP clients call io.kbserver.kb, which holds the knowledge tools, their registration and the kb:// resources and prompts, and io.kbserver.tools, which holds the ping health check. kb-explorer calls io.kbserver.api, the REST controller. Both kb and api use io.kbserver.index, the Lucene retrieval engine with section chunking and embeddings, and io.kbserver.docs, which reads the named repositories, parses markdown and front matter and builds the link and relation graphs. The index calls the optional Ollama for embeddings; docs reads the knowledge repositories. The root package holds the application and the optional OTLP log export." font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif">
+  <title>kb-server packages</title>
+  <defs>
+    <marker id="a-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+    <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker>
+    <marker id="a-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker>
+    <marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16A34A"/></marker>
+  </defs>
+  <style>
+    .t { fill: #0F172A; font-size: 15px; font-weight: 700; }
+    .p { fill: #1E3A8A; font-size: 14px; font-weight: 700; font-family: Consolas, Menlo, monospace; }
+    .k { fill: #0F172A; font-size: 12px; font-weight: 600; }
+    .s { fill: #334155; font-size: 12px; }
+    .m { fill: #475569; font-size: 11px; }
+    .pkg { fill: #DBEAFE; stroke: #2563EB; stroke-width: 1.6; }
+    .dep { stroke: #2563EB; stroke-width: 1.6; fill: none; }
+  </style>
+  <rect x="0" y="0" width="1200" height="700" rx="16" fill="#FFFFFF"/>
+  <rect x="0.5" y="0.5" width="1199" height="699" rx="16" fill="none" stroke="#E2E8F0"/>
+
+  <text x="40" y="38" font-size="20" font-weight="700" fill="#0F172A">kb-server packages</text>
+  <text x="40" y="58" font-size="13" fill="#64748B">Arrows point from a package to what it uses</text>
+
+  <!-- callers -->
+  <rect x="160" y="80" width="335" height="56" rx="10" fill="#F1F5F9" stroke="#334155" stroke-width="1.4"/>
+  <text x="176" y="104" class="t">MCP clients</text>
+  <text x="176" y="124" class="s">coding agents over stdio or HTTP /mcp</text>
+  <rect x="610" y="80" width="230" height="56" rx="10" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.6"/>
+  <text x="626" y="104" class="t">kb-explorer</text>
+  <text x="626" y="124" class="s">REST calls to /api/kb</text>
+
+  <!-- row 1: entry points -->
+  <rect x="60" y="170" width="380" height="134" rx="12" class="pkg"/>
+  <text x="76" y="194" class="p">io.kbserver.kb</text>
+  <text x="76" y="212" class="m">MCP tools, resources and prompts</text>
+  <text x="76" y="236" class="k">KnowledgeBaseTools</text><text x="236" y="236" class="m">search · read · overview</text>
+  <text x="76" y="254" class="k">RelatedKnowledgeTool</text><text x="236" y="254" class="m">related documents</text>
+  <text x="76" y="272" class="k">McpToolsConfig</text><text x="236" y="272" class="m">registers the tools</text>
+  <text x="76" y="290" class="k">KbMcpFeaturesConfig</text><text x="236" y="290" class="m">kb:// resources, prompts</text>
+
+  <rect x="455" y="170" width="140" height="134" rx="12" class="pkg"/>
+  <text x="469" y="194" class="p" style="font-size:12px">io.kbserver.tools</text>
+  <text x="469" y="212" class="m">health check</text>
+  <text x="469" y="236" class="k">HealthTools</text>
+  <text x="469" y="254" class="m">the ping tool</text>
+
+  <rect x="610" y="170" width="230" height="134" rx="12" class="pkg"/>
+  <text x="626" y="194" class="p">io.kbserver.api</text>
+  <text x="626" y="212" class="m">REST for kb-explorer</text>
+  <text x="626" y="236" class="k">KnowledgeApiController</text>
+  <text x="626" y="254" class="m">/api/kb/** and /health</text>
+  <text x="626" y="272" class="m">local and dev profiles only</text>
+
+  <!-- row 2: index -->
+  <rect x="160" y="340" width="580" height="130" rx="12" class="pkg"/>
+  <text x="176" y="364" class="p">io.kbserver.index</text>
+  <text x="176" y="382" class="m">the retrieval engine</text>
+  <text x="176" y="406" class="k">KnowledgeIndexService</text>
+  <text x="176" y="422" class="m">Lucene BM25 + HNSW, RRF, filters, scopes</text>
+  <text x="176" y="446" class="k">SectionChunker · SectionChunk</text>
+  <text x="176" y="462" class="m">one chunk per markdown section</text>
+  <text x="470" y="406" class="k">EmbeddingService</text>
+  <text x="470" y="422" class="m">prefixes, content-hash disk cache</text>
+  <text x="470" y="446" class="k">KnowledgeIndexProperties</text>
+  <text x="470" y="462" class="m">knowledge.index.*</text>
+
+  <!-- row 3: docs -->
+  <rect x="60" y="520" width="780" height="140" rx="12" class="pkg"/>
+  <text x="76" y="544" class="p">io.kbserver.docs</text>
+  <text x="76" y="562" class="m">repositories, documents, links and relations</text>
+  <text x="76" y="588" class="k">DocumentRepository</text>
+  <text x="76" y="606" class="k">KnowledgeRepository</text>
+  <text x="76" y="624" class="k">RepositoryProperties</text>
+  <text x="76" y="646" class="m">named repositories, confined paths</text>
+  <text x="336" y="588" class="k">MarkdownParser · MarkdownAnchors</text>
+  <text x="336" y="606" class="k">FrontMatter · OkfMetadata</text>
+  <text x="336" y="624" class="k">DocumentFileUtils</text>
+  <text x="336" y="646" class="m">markdown, anchors, front matter</text>
+  <text x="616" y="588" class="k">ConceptLinks</text>
+  <text x="616" y="606" class="k">ConceptRelations</text>
+  <text x="616" y="624" class="k">RelationProperties</text>
+  <text x="616" y="646" class="m">link and relation graphs</text>
+
+  <!-- right column -->
+  <rect x="900" y="170" width="240" height="96" rx="12" fill="#F1F5F9" stroke="#334155" stroke-width="1.4"/>
+  <text x="916" y="194" class="p" fill="#0F172A">io.kbserver</text>
+  <text x="916" y="218" class="k">KbServerApplication</text>
+  <text x="916" y="236" class="k">OpenTelemetryLogging</text>
+  <text x="916" y="254" class="m">OTLP export only when enabled</text>
+
+  <rect x="900" y="366" width="240" height="70" rx="12" fill="#F8FAFC" stroke="#64748B" stroke-width="1.4" stroke-dasharray="5 4"/>
+  <text x="916" y="392" class="t">Ollama</text>
+  <text x="916" y="412" class="s">optional embeddings</text>
+
+  <rect x="900" y="546" width="240" height="84" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.6"/>
+  <text x="916" y="572" class="t">Knowledge repositories</text>
+  <text x="916" y="592" class="s">folders of markdown,</text>
+  <text x="916" y="610" class="s">read-only</text>
+
+  <!-- calls in -->
+  <path d="M250,136 V168" stroke="#475569" stroke-width="1.8" fill="none" marker-end="url(#a-slate)"/>
+  <path d="M525,136 V168" stroke="#475569" stroke-width="1.8" fill="none" marker-end="url(#a-slate)"/>
+  <path d="M725,136 V168" stroke="#7C3AED" stroke-width="1.8" fill="none" marker-end="url(#a-violet)"/>
+
+  <!-- dependencies -->
+  <path d="M300,304 V338" class="dep" marker-end="url(#a-blue)"/>
+  <path d="M700,304 V338" class="dep" marker-end="url(#a-blue)"/>
+  <path d="M110,304 V518" class="dep" marker-end="url(#a-blue)"/>
+  <path d="M800,304 V518" class="dep" marker-end="url(#a-blue)"/>
+  <path d="M450,470 V518" class="dep" marker-end="url(#a-blue)"/>
+  <path d="M740,401 H898" stroke="#475569" stroke-width="1.6" stroke-dasharray="5 4" fill="none" marker-end="url(#a-slate)"/>
+  <path d="M840,588 H898" stroke="#16A34A" stroke-width="1.8" fill="none" marker-end="url(#a-green)"/>
+  <text x="869" y="580" class="m" text-anchor="middle">read</text>
+</svg>

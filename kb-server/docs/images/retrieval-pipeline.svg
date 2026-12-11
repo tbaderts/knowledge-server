@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 440" width="1200" height="440" role="img" aria-label="Retrieval pipeline of searchKnowledgeBase. The query goes to two retrievers: BM25 keyword search over section body and title, with the title boosted twice, and HNSW cosine vector search over the query embedded with the model's query prefix, which is skipped when embeddings are off. Filters and the relatedTo scope are applied inside both retrievers, and each returns max(50, topK times 10) candidates. Reciprocal Rank Fusion with k = 60 combines the two rankings by rank. The result keeps the best chunk per section citation and returns the top K hits, 5 by default and at most 20." font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif">
+  <title>Retrieval pipeline</title>
+  <defs>
+    <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker>
+  </defs>
+  <style>
+    .t { fill: #0F172A; font-size: 15px; font-weight: 700; }
+    .s { fill: #334155; font-size: 12px; }
+    .m { fill: #475569; font-size: 11px; }
+    .c { fill: #0F172A; font-size: 12px; font-family: Consolas, Menlo, monospace; }
+    .box { fill: #DBEAFE; stroke: #2563EB; stroke-width: 1.6; }
+    .flow { stroke: #2563EB; stroke-width: 1.8; fill: none; }
+  </style>
+  <rect x="0" y="0" width="1200" height="440" rx="16" fill="#FFFFFF"/>
+  <rect x="0.5" y="0.5" width="1199" height="439" rx="16" fill="none" stroke="#E2E8F0"/>
+
+  <text x="40" y="38" font-size="20" font-weight="700" fill="#0F172A">Retrieval pipeline</text>
+  <text x="40" y="58" font-size="13" fill="#64748B">What searchKnowledgeBase does with a query: two retrievers, fused by rank</text>
+
+  <rect x="40" y="180" width="150" height="72" rx="12" fill="#F1F5F9" stroke="#334155" stroke-width="1.4"/>
+  <text x="56" y="208" class="t">Query</text>
+  <text x="56" y="228" class="s">text, filters,</text>
+  <text x="56" y="244" class="s">optional scope</text>
+
+  <rect x="250" y="92" width="270" height="100" rx="12" class="box"/>
+  <text x="266" y="118" class="t">BM25 keyword search</text>
+  <text x="266" y="140" class="s">section body and title, title hits ×2</text>
+  <text x="266" y="158" class="s">EnglishAnalyzer: tokens, stemming,</text>
+  <text x="266" y="176" class="s">stop words</text>
+
+  <rect x="250" y="240" width="270" height="100" rx="12" class="box" stroke-dasharray="5 4"/>
+  <text x="266" y="266" class="t">Vector search</text>
+  <text x="266" y="288" class="s">HNSW, cosine similarity; the query is</text>
+  <text x="266" y="306" class="s">embedded with the model's query prefix</text>
+  <text x="266" y="326" class="m">skipped when embeddings are off</text>
+
+  <rect x="590" y="166" width="240" height="100" rx="12" class="box"/>
+  <text x="606" y="192" class="t">Reciprocal Rank Fusion</text>
+  <text x="606" y="216" class="c">score(d) = Σ 1 / (60 + rank)</text>
+  <text x="606" y="238" class="s">fuses ranks, not raw scores:</text>
+  <text x="606" y="255" class="s">nothing to weight or tune</text>
+
+  <rect x="880" y="166" width="140" height="100" rx="12" class="box"/>
+  <text x="896" y="192" class="t">One per section</text>
+  <text x="896" y="216" class="s">the best chunk</text>
+  <text x="896" y="234" class="s">of each citation</text>
+  <text x="896" y="252" class="s">path#anchor</text>
+
+  <rect x="1060" y="166" width="110" height="100" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.6"/>
+  <text x="1076" y="192" class="t">Top K</text>
+  <text x="1076" y="216" class="s">default 5,</text>
+  <text x="1076" y="234" class="s">at most 20</text>
+
+  <path d="M190,206 C220,206 220,142 248,142" class="flow" marker-end="url(#a-blue)"/>
+  <path d="M190,226 C220,226 220,290 248,290" class="flow" marker-end="url(#a-blue)"/>
+  <path d="M520,142 C556,142 556,206 588,206" class="flow" marker-end="url(#a-blue)"/>
+  <path d="M520,290 C556,290 556,226 588,226" class="flow" marker-end="url(#a-blue)"/>
+  <path d="M830,216 H878" class="flow" marker-end="url(#a-blue)"/>
+  <path d="M1020,216 H1058" class="flow" marker-end="url(#a-blue)"/>
+
+  <rect x="40" y="366" width="1130" height="50" rx="10" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="56" y="387" class="s">Filters (category, status, type, tag, repository) and the relatedTo scope are applied inside both retrievers, not after them.</text>
+  <text x="56" y="405" class="s">Each retriever returns max(50, topK × 10) candidates, so the fused list has depth. BM25 statistics span all repositories.</text>
+</svg>

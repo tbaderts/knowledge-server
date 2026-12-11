@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-label="kb-explorer architecture. In the browser, the App.tsx shell lays out the header with search, the tree, the document or the search results, the table of contents and the relations and links panels. The components render documents, search and relations; the okf folder holds pure, unit-tested logic for sidebar trees, search, links, relations, the header and status; the theme folder holds the design tokens and their tests. TanStack Query hooks in services call the REST client, which calls kb-server under /api/kb, through the Vite dev proxy in development or through nginx in Docker." font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif">
+  <title>kb-explorer architecture</title>
+  <defs>
+    <marker id="a-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+    <marker id="a-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker>
+  </defs>
+  <style>
+    .t { fill: #0F172A; font-size: 15px; font-weight: 700; }
+    .h { fill: #0F172A; font-size: 13px; font-weight: 700; font-family: Consolas, Menlo, monospace; }
+    .s { fill: #334155; font-size: 12px; }
+    .m { fill: #475569; font-size: 11px; }
+    .pill { fill: #FFFFFF; stroke: #C4B5FD; stroke-width: 1; }
+    .flow { stroke: #7C3AED; stroke-width: 1.6; fill: none; }
+  </style>
+  <rect x="0" y="0" width="1200" height="560" rx="16" fill="#FFFFFF"/>
+  <rect x="0.5" y="0.5" width="1199" height="559" rx="16" fill="none" stroke="#E2E8F0"/>
+
+  <text x="40" y="38" font-size="20" font-weight="700" fill="#0F172A">kb-explorer architecture</text>
+  <text x="40" y="58" font-size="13" fill="#64748B">React 19 · TypeScript · Vite · TanStack Query · Tailwind CSS</text>
+
+  <rect x="40" y="124" width="160" height="64" rx="12" fill="#F1F5F9" stroke="#334155" stroke-width="1.4"/>
+  <text x="56" y="150" class="t">Browser</text>
+  <text x="56" y="170" class="s">?doc=path#anchor</text>
+
+  <!-- the app -->
+  <rect x="230" y="90" width="670" height="430" rx="14" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+  <text x="250" y="116" class="t" font-size="17">kb-explorer</text>
+
+  <rect x="250" y="130" width="630" height="48" rx="8" class="pill"/>
+  <text x="264" y="151" class="h">App.tsx</text>
+  <text x="340" y="151" class="s">the shell: header with search, tree, document or results,</text>
+  <text x="340" y="168" class="s">table of contents, relations and links; deep links and "Back to results"</text>
+
+  <rect x="250" y="198" width="630" height="64" rx="8" class="pill"/>
+  <text x="264" y="219" class="h">components/</text>
+  <text x="264" y="238" class="s">TreeView · SearchBar · SearchResults · DocumentViewer · DocumentHeader · TableOfContents</text>
+  <text x="264" y="254" class="s">RelationsPanel · LinksPanel · MermaidDiagram · Badges</text>
+
+  <rect x="250" y="282" width="305" height="74" rx="8" class="pill"/>
+  <text x="264" y="303" class="h">okf/</text>
+  <text x="304" y="303" class="m">pure logic, each with a *.test.ts</text>
+  <text x="264" y="324" class="s">sidebar trees · search params · links</text>
+  <text x="264" y="342" class="s">relations · header · status · keyboard</text>
+
+  <rect x="575" y="282" width="305" height="74" rx="8" class="pill"/>
+  <text x="589" y="303" class="h">theme/</text>
+  <text x="643" y="303" class="m">design tokens</text>
+  <text x="589" y="324" class="s">tokens.css: the only colours and sizes</text>
+  <text x="589" y="342" class="s">style-rule and WCAG contrast tests</text>
+
+  <rect x="250" y="376" width="630" height="56" rx="8" class="pill"/>
+  <text x="264" y="398" class="h">services/</text>
+  <text x="350" y="398" class="s">queries.ts: TanStack Query hooks · api.ts: the /api/kb client</text>
+  <text x="264" y="420" class="m">base URL VITE_KB_API_URL at build time, default the relative /api/kb</text>
+
+  <rect x="250" y="452" width="305" height="54" rx="8" class="pill" stroke-dasharray="4 3"/>
+  <text x="264" y="474" class="s"><tspan font-weight="700">npm run dev</tspan>  Vite on :5173</text>
+  <text x="264" y="492" class="m">proxies /api to KB_SERVER_URL (default :8091)</text>
+
+  <rect x="575" y="452" width="305" height="54" rx="8" class="pill" stroke-dasharray="4 3"/>
+  <text x="589" y="474" class="s"><tspan font-weight="700">Docker</tspan>  nginx :80, host port 8097</text>
+  <text x="589" y="492" class="m">serves dist/, proxies /api/ and /mcp to kb-server</text>
+
+  <path d="M565,178 V196" class="flow" marker-end="url(#a-violet)"/>
+  <path d="M400,262 V280" class="flow" marker-end="url(#a-violet)"/>
+  <path d="M720,262 V280" class="flow" marker-end="url(#a-violet)"/>
+  <path d="M565,262 V374" class="flow" marker-end="url(#a-violet)"/>
+
+  <!-- kb-server -->
+  <rect x="960" y="370" width="200" height="68" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.6"/>
+  <text x="976" y="396" class="t">kb-server</text><text x="1146" y="396" class="m" text-anchor="end">:8091</text>
+  <text x="976" y="418" class="s">REST API /api/kb</text>
+
+  <path d="M200,156 H248" stroke="#475569" stroke-width="1.8" fill="none" marker-end="url(#a-slate)"/>
+  <path d="M880,404 H958" stroke="#475569" stroke-width="1.8" fill="none" marker-end="url(#a-slate)"/>
+  <text x="920" y="396" class="m" text-anchor="middle">HTTP</text>
+</svg>

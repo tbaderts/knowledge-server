@@ -1,0 +1,30 @@
+# 2026-12-11T11:40:34Z node tools/docs-check/docs-check.mjs
+docs-check: 0 error(s)
+exit 0
+# npm --prefix tools/docs-check test
+✔ valid fixture has no findings (51.8642ms)
+✔ exit code is 1 on findings and 0 when clean (491.7744ms)
+✔ broken links are reported with file and rule (210.7045ms)
+✔ links inside code are not checked (40.7502ms)
+✔ missing root section is reported (76.789ms)
+✔ component not linked is reported (83.7637ms)
+✔ too few SVGs is reported (80.0283ms)
+✔ missing component README or section is reported (160.2198ms)
+✔ svg rules (582.66ms)
+✔ svg with script is reported (201.7304ms)
+✔ missing section is reported (358.5929ms)
+✔ retired terms are reported (207.1011ms)
+✔ tool list must match @Tool names (178.3726ms)
+✔ port must match source (263.2374ms)
+✔ the repository passes docs-check (58.8146ms)
+✔ ARCHITECTURE.md is gone (0.5446ms)
+✔ CI workflow runs docs-check (1.2391ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3143.9441
+exit 0

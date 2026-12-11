@@ -17,8 +17,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * kb-server and kb-explorer are general-purpose: no file in the repository may name the project
- * it was extracted from. The only allowed mention is the migration note in the root README (a line
- * containing "migrated from").
+ * it was extracted from.
  *
  * <p>The top-level {@code specs} folder is not scanned: it holds the spec workflow (engine,
  * templates, tickets), which is installed from another repository and names it.
@@ -34,6 +33,9 @@ class RepositoryNeutralityTest {
 
     /** Local, gitignored configuration: it names whatever repository this machine serves. */
     private static final Set<String> LOCAL_FILES = Set.of(".env");
+
+    /** The documentation check's configuration lists the retired names so that it can forbid them. */
+    private static final Set<String> NEUTRALITY_EXEMPT = Set.of("tools/docs-check/docs-check.config.json");
 
     /** Top-level folder of the spec workflow: tooling, not part of kb-server or kb-explorer. */
     private static final String SPEC_WORKFLOW_DIR = "specs";
@@ -51,6 +53,7 @@ class RepositoryNeutralityTest {
             files.filter(Files::isRegularFile)
                     .filter(p -> !p.equals(self))
                     .filter(p -> !LOCAL_FILES.contains(root.relativize(p).toString()))
+                    .filter(p -> !NEUTRALITY_EXEMPT.contains(root.relativize(p).toString().replace('\\', '/')))
                     .filter(p -> !root.relativize(p).startsWith(SPEC_WORKFLOW_DIR))
                     .filter(p -> root.relativize(p).getNameCount() == 1 || !inSkippedDir(root.relativize(p)))
                     .filter(p -> BINARY_EXTENSIONS.stream().noneMatch(p.getFileName().toString().toLowerCase()::endsWith))
@@ -71,7 +74,6 @@ class RepositoryNeutralityTest {
 
     private static void scan(Path root, Path file, List<String> findings) {
         Path relative = root.relativize(file);
-        boolean rootReadme = relative.toString().equals("README.md");
         List<String> lines;
         try {
             lines = Files.readAllLines(file, StandardCharsets.UTF_8);
@@ -83,9 +85,6 @@ class RepositoryNeutralityTest {
         }
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
-            if (rootReadme && line.toLowerCase().contains("migrated from")) {
-                continue;
-            }
             if (FORBIDDEN.matcher(line).find()) {
                 findings.add(relative.toString().replace('\\', '/') + ":" + (i + 1) + ": " + line.strip());
             }

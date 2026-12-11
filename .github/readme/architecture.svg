@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600" role="img" aria-label="knowledge-server system architecture. Coding agents such as Claude Code, GitHub Copilot, Claude Desktop and Cursor call the kb-server MCP layer over stdio or streamable HTTP. People use kb-explorer in a browser; kb-explorer calls the kb-server REST API under /api/kb. Inside kb-server, both entry points use one in-memory Lucene knowledge index with BM25 keyword search and HNSW vectors fused by Reciprocal Rank Fusion. The document layer reads the knowledge repositories, folders of markdown mounted read-only. Embeddings come from an optional local Ollama, and telemetry goes to an optional OTLP endpoint." font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif">
+  <title>knowledge-server system architecture</title>
+  <defs>
+    <marker id="a-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+    <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker>
+    <marker id="a-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7C3AED"/></marker>
+    <marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16A34A"/></marker>
+  </defs>
+  <style>
+    .t { fill: #0F172A; font-size: 15px; font-weight: 700; }
+    .h { fill: #0F172A; font-size: 13px; font-weight: 700; }
+    .s { fill: #334155; font-size: 12px; }
+    .m { fill: #475569; font-size: 11px; }
+    .pill { fill: #FFFFFF; stroke: #93C5FD; stroke-width: 1; }
+    .lbl { fill: #475569; font-size: 11px; font-style: italic; }
+  </style>
+  <rect x="0" y="0" width="1200" height="600" rx="16" fill="#FFFFFF"/>
+  <rect x="0.5" y="0.5" width="1199" height="599" rx="16" fill="none" stroke="#E2E8F0"/>
+
+  <text x="40" y="38" font-size="20" font-weight="700" fill="#0F172A">System architecture</text>
+  <text x="40" y="58" font-size="13" fill="#64748B">Ports are the defaults of the root docker-compose.yml</text>
+
+  <!-- clients -->
+  <g>
+    <rect x="40" y="128" width="220" height="96" rx="12" fill="#F1F5F9" stroke="#334155" stroke-width="1.4"/>
+    <text x="56" y="154" class="t">Coding agents</text>
+    <text x="56" y="176" class="s">Claude Code · GitHub Copilot</text>
+    <text x="56" y="194" class="s">Claude Desktop · Cursor</text>
+    <text x="56" y="212" class="m">any MCP client</text>
+  </g>
+  <g>
+    <rect x="40" y="300" width="220" height="72" rx="12" fill="#F8FAFC" stroke="#64748B" stroke-width="1.4" stroke-dasharray="5 4"/>
+    <text x="56" y="328" class="t">People</text>
+    <text x="56" y="348" class="s">browse and search in a browser</text>
+  </g>
+
+  <!-- kb-explorer -->
+  <g>
+    <rect x="330" y="290" width="220" height="92" rx="12" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.6"/>
+    <text x="346" y="316" class="t">kb-explorer</text><text x="536" y="316" class="m" text-anchor="end">:8097</text>
+    <text x="346" y="338" class="s">React web UI, served by</text>
+    <text x="346" y="356" class="s">nginx; proxies /api and /mcp</text>
+    <text x="346" y="372" class="m">to kb-server</text>
+  </g>
+
+  <!-- Ollama -->
+  <g>
+    <rect x="330" y="420" width="220" height="74" rx="12" fill="#F8FAFC" stroke="#64748B" stroke-width="1.4" stroke-dasharray="5 4"/>
+    <text x="346" y="446" class="t">Ollama</text><text x="536" y="446" class="m" text-anchor="end">:11434</text>
+    <text x="346" y="466" class="s">optional local embeddings</text>
+    <text x="346" y="484" class="m">mxbai-embed-large by default</text>
+  </g>
+
+  <!-- kb-server -->
+  <g>
+    <rect x="600" y="90" width="360" height="420" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+    <text x="620" y="118" class="t" font-size="17">kb-server</text><text x="944" y="118" class="m" text-anchor="end">:8091</text>
+    <text x="620" y="136" class="m">Spring Boot · Spring AI MCP · Apache Lucene, one JVM</text>
+
+    <rect x="620" y="150" width="150" height="52" rx="8" class="pill"/>
+    <text x="632" y="172" class="h">MCP layer</text>
+    <text x="632" y="190" class="m">tools · resources · prompts</text>
+
+    <rect x="620" y="310" width="150" height="52" rx="8" class="pill"/>
+    <text x="632" y="332" class="h">REST API</text>
+    <text x="632" y="350" class="m">/api/kb · /health</text>
+
+    <rect x="790" y="150" width="150" height="212" rx="8" class="pill"/>
+    <text x="802" y="172" class="h">Knowledge index</text>
+    <text x="802" y="192" class="m">Lucene, in memory</text>
+    <text x="802" y="214" class="s">BM25 keyword search</text>
+    <text x="802" y="232" class="s">+ HNSW vector search</text>
+    <text x="802" y="250" class="s">fused by Reciprocal</text>
+    <text x="802" y="268" class="s">Rank Fusion</text>
+    <text x="802" y="296" class="m">one entry per section;</text>
+    <text x="802" y="312" class="m">every hit is cited as</text>
+    <text x="802" y="328" class="m">repository/path#anchor</text>
+
+    <rect x="620" y="390" width="150" height="62" rx="8" class="pill" stroke-dasharray="4 3"/>
+    <text x="632" y="412" class="h">Embeddings</text>
+    <text x="632" y="429" class="m">query prefixes,</text>
+    <text x="632" y="444" class="m">content-hash disk cache</text>
+
+    <rect x="790" y="390" width="150" height="62" rx="8" class="pill"/>
+    <text x="802" y="412" class="h">Documents</text>
+    <text x="802" y="429" class="m">markdown, front matter,</text>
+    <text x="802" y="444" class="m">links, relations</text>
+
+    <text x="620" y="478" class="m">stdio by default; streamable HTTP /mcp and the REST</text>
+    <text x="620" y="494" class="m">API with the local or dev profile</text>
+
+    <!-- internal flow -->
+    <path d="M770,176 H788" stroke="#2563EB" stroke-width="1.6" fill="none" marker-end="url(#a-blue)"/>
+    <path d="M770,336 H788" stroke="#2563EB" stroke-width="1.6" fill="none" marker-end="url(#a-blue)"/>
+    <path d="M865,362 V388" stroke="#2563EB" stroke-width="1.6" fill="none" marker-end="url(#a-blue)"/>
+    <path d="M812,362 L726,388" stroke="#2563EB" stroke-width="1.6" fill="none" marker-end="url(#a-blue)"/>
+  </g>
+
+  <!-- right column -->
+  <g>
+    <rect x="1010" y="160" width="160" height="72" rx="12" fill="#F8FAFC" stroke="#64748B" stroke-width="1.4" stroke-dasharray="5 4"/>
+    <text x="1024" y="186" class="t">OTLP endpoint</text>
+    <text x="1024" y="206" class="s">optional traces,</text>
+    <text x="1024" y="222" class="s">metrics and logs</text>
+  </g>
+  <g>
+    <rect x="1010" y="376" width="160" height="92" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.6"/>
+    <text x="1024" y="402" class="t">Knowledge</text>
+    <text x="1024" y="420" class="t">repositories</text>
+    <text x="1024" y="440" class="s">folders of markdown,</text>
+    <text x="1024" y="456" class="s">mounted read-only</text>
+  </g>
+
+  <!-- external flows -->
+  <path d="M260,176 H618" stroke="#475569" stroke-width="1.8" fill="none" marker-end="url(#a-slate)"/>
+  <text x="430" y="166" class="lbl" text-anchor="middle">MCP over stdio or HTTP /mcp</text>
+
+  <path d="M260,336 H328" stroke="#475569" stroke-width="1.8" fill="none" marker-end="url(#a-slate)"/>
+  <text x="295" y="328" class="lbl" text-anchor="middle">HTTP</text>
+
+  <path d="M550,336 H618" stroke="#7C3AED" stroke-width="1.8" fill="none" marker-end="url(#a-violet)"/>
+  <text x="575" y="328" class="lbl" text-anchor="middle">/api/kb</text>
+
+  <path d="M620,421 H552" stroke="#475569" stroke-width="1.6" stroke-dasharray="5 4" fill="none" marker-end="url(#a-slate)"/>
+  <text x="576" y="413" class="lbl" text-anchor="middle">embed</text>
+
+  <path d="M940,421 H1008" stroke="#16A34A" stroke-width="1.8" fill="none" marker-end="url(#a-green)"/>
+  <text x="984" y="413" class="lbl" text-anchor="middle">read</text>
+
+  <path d="M960,196 H1008" stroke="#475569" stroke-width="1.6" stroke-dasharray="5 4" fill="none" marker-end="url(#a-slate)"/>
+
+  <!-- legend -->
+  <g>
+    <path d="M40,556 H80" stroke="#475569" stroke-width="1.8" fill="none" marker-end="url(#a-slate)"/>
+    <text x="90" y="560" class="m">request</text>
+    <path d="M160,556 H200" stroke="#475569" stroke-width="1.6" stroke-dasharray="5 4" fill="none" marker-end="url(#a-slate)"/>
+    <text x="210" y="560" class="m">optional: without Ollama, search runs BM25-only and says so; telemetry is off unless enabled</text>
+  </g>
+</svg>

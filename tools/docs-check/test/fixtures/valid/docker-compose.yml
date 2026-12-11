@@ -1,0 +1,7 @@
+services:
+  comp-a:
+    ports:
+      - "${SERVER_PORT:-8091}:8091"
+  ui:
+    ports:
+      - "${UI_PORT:-8097}:80"

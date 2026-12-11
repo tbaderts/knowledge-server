@@ -1,19 +1,55 @@
 # knowledge-server
 
-A general-purpose knowledge server for coding agents and people:
+**Cited, section-level search over your markdown, for coding agents and the people who work with
+them.**
 
-- **[kb-server](kb-server)** is an MCP and REST server. It indexes one or more knowledge
-  repositories (folders of markdown) with hybrid BM25 + semantic search and serves them, with
-  stable citations, to Claude Code, GitHub Copilot, Claude Desktop, Cursor and any other MCP
-  client.
+Point it at one or more folders of markdown (specifications, concepts, decisions, guides). Agents
+get hybrid keyword and semantic search through the Model Context Protocol (MCP), every hit carries a
+stable `repository/path#anchor` citation, and people browse and search the same knowledge in a web
+UI. It runs locally in one JVM plus a static web app, with no external services required.
+
+## Overview
+
+- **[kb-server](kb-server)** is an MCP and REST server. It indexes the knowledge repositories with
+  BM25 and semantic search, fused by Reciprocal Rank Fusion, and serves them to Claude Code, GitHub
+  Copilot, Claude Desktop, Cursor and any other MCP client.
 - **[kb-explorer](kb-explorer)** is a React web UI for browsing and searching the same
-  repositories.
+  repositories: trees by type or folder, hybrid search, documents with their links and relations.
 
 Nothing in either component knows about a particular domain: the knowledge repositories are
 configuration. A small sample repository, a fictional lending library, ships in
 [examples/sample-knowledge](examples/sample-knowledge) for the tests and as a demo.
 
-## Quick start (Docker Compose)
+## Architecture
+
+![System architecture: coding agents call kb-server over MCP, people use kb-explorer, which calls kb-server's REST API; kb-server reads the knowledge repositories and optionally uses Ollama for embeddings](.github/readme/architecture.svg)
+
+- **Agents** speak MCP to kb-server, over stdio (the agent starts the server) or streamable HTTP
+  at `/mcp`. **People** use kb-explorer, which calls kb-server's REST API under `/api/kb`.
+- **kb-server** reads the repositories read-only at startup and builds an in-memory Lucene index
+  with one entry per markdown section. Keyword search always works; semantic search joins in when a
+  local Ollama is reachable, and each answer says which mode ran.
+- **Nothing is written** into the repositories, and nothing leaves the machine unless OTLP export
+  is turned on.
+
+### Request flow
+
+![Request flow: getKnowledgeBaseOverview once, then searchKnowledgeBase returns cited section hits from BM25 and vector search fused by RRF, then readKnowledgeBase reads the cited section](.github/readme/request-flow.svg)
+
+An agent orients itself once with `getKnowledgeBaseOverview`, searches with `searchKnowledgeBase`,
+and reads the cited section with `readKnowledgeBase(path, anchor)` before relying on it. The
+citation it receives is the argument of the next read, and the reference it puts in code or a
+review. How the engine works inside: [kb-server › Architecture](kb-server/README.md#architecture).
+
+## Components
+
+| Component | What it is | Port |
+|---|---|---|
+| [kb-server](kb-server/) | MCP and REST server: indexing, hybrid search, relations (Java 25, Spring Boot, Spring AI, Lucene) | 8091 |
+| [kb-explorer](kb-explorer/) | Web UI for browsing and searching (React, Vite, Tailwind CSS) | 8097 |
+| [tools/docs-check](tools/docs-check/) | The documentation check that CI runs on this repository (Node.js) | — |
+
+## Quick start
 
 ```bash
 docker compose up -d --build
@@ -25,8 +61,19 @@ docker compose up -d --build
 | REST API | http://localhost:8091/api/kb |
 | Web UI | http://localhost:8097 |
 
-By default the stack serves the sample repository. To serve your own, copy `.env.example` to
-`.env` and set:
+By default the stack serves the sample repository. Semantic search uses an Ollama on the Docker
+host (`ollama pull mxbai-embed-large`); without it, or with `EMBEDDINGS_ENABLED=false`, search runs
+BM25-only. OpenTelemetry export is off unless `OTLP_EXPORT_ENABLED=true`.
+
+To check the running stack end to end (exit code 0 means every check passed):
+
+```powershell
+./scripts/compose-smoke-test.ps1 [-RepoName handbook -RepoPath ../handbook] [-ServerPort 18091 -UiPort 18097]
+```
+
+## Configuration
+
+To serve your own repositories with Docker Compose, copy `.env.example` to `.env` and set:
 
 ```bash
 KB_REPO_NAME=handbook          # the repository's name: the prefix of every document path
@@ -39,20 +86,14 @@ KB_REPO2_PATH=../wiki
 ```
 
 Leave `KB_REPO2_*` unset for a single repository. For a third, copy the second slot in
-`docker-compose.yml` (its two environment entries and its volume).
+`docker-compose.yml` (its two environment entries and its volume). `.env.example` also lists the
+host ports (`SERVER_PORT`, `UI_PORT`), the Ollama URL and the OTLP settings.
 
-Semantic search uses an Ollama on the Docker host (`ollama pull mxbai-embed-large`). Without it,
-or with `EMBEDDINGS_ENABLED=false`, search runs BM25-only. OpenTelemetry export is off unless
-`OTLP_EXPORT_ENABLED=true`.
-
-## Configuration
-
-A knowledge repository is a **name** and a **directory**. Every document is addressed as
-`<name>/<path within the directory>`, so citations from different repositories never collide,
-and search can be limited to one repository. A repository whose directory does not exist is
-reported as unavailable, and the others are still served.
-
-Several repositories, in `kb-server/src/main/resources/application.yml` or an override:
+**Repositories.** A knowledge repository is a **name** and a **directory**. Every document is
+addressed as `<name>/<path within the directory>`, so citations from different repositories never
+collide, and search can be limited to one repository. A repository whose directory does not exist
+is reported as unavailable, and the others are still served. Outside Docker, list them in
+`kb-server/src/main/resources/application.yml` or an override:
 
 ```yaml
 knowledge:
@@ -63,15 +104,16 @@ knowledge:
       path: /srv/knowledge/adr
 ```
 
-As environment variables (Docker Compose, CI): `KNOWLEDGE_REPOSITORIES_0_NAME`,
-`KNOWLEDGE_REPOSITORIES_0_PATH`, then `_1_`, `_2_`, and so on, each with a matching volume.
+or as environment variables: `KNOWLEDGE_REPOSITORIES_0_NAME`, `KNOWLEDGE_REPOSITORIES_0_PATH`, then
+`_1_`, `_2_` and so on. The full reference is in
+[kb-server › Configuration](kb-server/README.md#configuration).
 
-Documents are markdown. Optional [Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format)
+**Documents** are markdown. Optional [Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format)
 front matter (type, title, description, tags, status, `verified`, `stale_after`, `aliases`) adds
 filters, trust tiers, staleness and moved-document lookup. `index.md` and `log.md` are navigation.
 
-Documents can also say how they relate to each other. `relations` maps a relation name to its
-targets, and a target is a document path, a front matter `id` or one of a document's `names`:
+**Relations.** Documents can say how they relate to each other. `relations` maps a relation name to
+its targets, and a target is a document path, a front matter `id` or one of a document's `names`:
 
 ```yaml
 id: loan-lifecycle
@@ -81,63 +123,53 @@ relations:
 ```
 
 The relation names and document types are yours to choose; the server gives none of them a meaning.
-
 If your documents already name related documents in front matter keys of their own (say
 `partOf: /concepts/catalogue.md` or `owner: [membership]`), list those keys in
-`knowledge.relations.keys` (Docker Compose: `KB_RELATION_KEYS=partOf,owner` in `.env`). Each such
-key is then read as a relation named after the key, in addition to any `relations` block, so the
-fact does not have to be written twice.
+`knowledge.relations.keys` (Docker Compose: `KB_RELATION_KEYS=partOf,owner`). Each such key is then
+read as a relation named after the key, so the fact does not have to be written twice.
 
 ## MCP clients
 
 **Claude Code** (`.mcp.json`):
+
 ```json
 { "mcpServers": { "knowledge": { "type": "http", "url": "http://localhost:8091/mcp" } } }
 ```
 
-**VS Code / Copilot** (`.vscode/mcp.json`):
+**VS Code and GitHub Copilot** (`.vscode/mcp.json`):
+
 ```json
 { "servers": { "knowledge": { "type": "http", "url": "http://localhost:8091/mcp" } } }
 ```
 
-To let the client start the server itself over stdio, see [kb-server/README.md](kb-server/README.md).
+To let the client start the server itself over stdio, see [kb-server › Run](kb-server/README.md#run).
 
-The tools are `getKnowledgeBaseOverview` (compact by default, with optional `repository`,
-`category` and `type` filters and a `detailed` flag), `searchKnowledgeBase` (with an optional
-`repository` filter, and `relatedTo` to search only one document and the documents related to it),
-`readKnowledgeBase` and `getRelatedKnowledge` (the documents related to one
-document through its `relations`, in both directions). Every document is also an MCP resource (`kb://<repository>/<path>`),
-and two prompts, `implement-from-spec` and `validate-against-spec`, support spec-driven work. How
-it works: [kb-server/docs/ARCHITECTURE.md](kb-server/docs/ARCHITECTURE.md).
+| Tool | Use |
+|---|---|
+| `getKnowledgeBaseOverview` | Orientation: repositories, categories and one line per document. Filters `repository`, `category`, `type`; `detailed` for more. |
+| `searchKnowledgeBase` | Hybrid search with cited section hits. Filters `repository`, `category`, `status`, `type`, `tag`; `relatedTo` searches one document and the documents related to it. |
+| `readKnowledgeBase` | A cited section, or a whole document with its metadata, links and relations. |
+| `getRelatedKnowledge` | The documents related to one document through its `relations`, in both directions. |
+| `ping` | Health check for tool discovery. |
+
+Every document is also an MCP resource (`kb://<repository>/<path>`), and two prompts,
+`implement-from-spec` and `validate-against-spec`, support spec-driven work. Parameters and answers:
+[kb-server › MCP tools](kb-server/README.md#mcp-tools).
 
 ## Development
 
 | Component | Build and test | Run locally |
 |---|---|---|
 | kb-server (Java 25, Spring Boot) | `cd kb-server && ./gradlew check` | `./gradlew bootRun --args='--spring.profiles.active=local'` |
-| kb-explorer (React, Vite) | `cd kb-explorer && npm ci && npm run build` | `npm run dev` (proxies `/api` to :8091) |
+| kb-explorer (React, Vite) | `cd kb-explorer && npm ci && npm test` | `npm run dev` (proxies `/api` to :8091) |
+| Documentation | `node tools/docs-check/docs-check.mjs` and `npm --prefix tools/docs-check test` | — |
 
-End-to-end check of the Compose stack (exit 0 means all checks passed):
-
-```powershell
-./scripts/compose-smoke-test.ps1 [-RepoName handbook -RepoPath ../handbook] [-ServerPort 18091 -UiPort 18097]
-```
-
-## Retrieval eval
-
-The kb-server tests include a retrieval eval (recall@5 and MRR over golden queries, BM25-only).
-By default it runs the sample repository's golden set. To evaluate your own repository, keep a
-golden set next to it and run:
-
-```bash
-cd kb-server
-./gradlew test --tests '*RetrievalEvalTest' \
-  -Pkb.eval.repository=<name>=<directory> -Pkb.eval.golden=<golden-queries.yaml>
-```
-
-The format is described in `kb-server/src/test/resources/retrieval-evals/golden-queries.yaml`.
-
----
-
-The two components were migrated from an earlier monorepo, where they served a single
-project's knowledge base; this repository is their general-purpose successor.
+- **Retrieval eval.** The kb-server tests include a retrieval eval (recall@5 and MRR over golden
+  queries, BM25-only) against the sample repository. To evaluate your own repository with your own
+  golden set, see [kb-server › Testing](kb-server/README.md#testing). The golden-set format is
+  described in `kb-server/src/test/resources/retrieval-evals/golden-queries.yaml`.
+- **Documentation check.** [tools/docs-check](tools/docs-check/) checks the README structure, the
+  diagrams, relative links, retired terms, the MCP tool list against the code and the stated ports
+  against the configuration. CI runs it on every push and pull request.
+- **Spec workflow.** Changes go through the spec-driven workflow in [specs](specs/README.md):
+  tickets in `specs/changes/`, rules in `specs/policies/`.

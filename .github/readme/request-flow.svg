@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" role="img" aria-label="Request flow. Once per session a coding agent calls getKnowledgeBaseOverview and receives the repositories, categories and one line per document. Per question it calls searchKnowledgeBase; kb-server embeds the query through the optional Ollama, runs BM25 and HNSW vector search in the knowledge index, fuses the rankings with Reciprocal Rank Fusion and returns cited section hits such as sample/concepts/late-fees.md#calculation. The agent then calls readKnowledgeBase with that path and anchor and receives the section text with its line range, which it cites. kb-explorer takes the same path over REST." font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif">
+  <title>knowledge-server request flow</title>
+  <defs>
+    <marker id="a-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+    <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563EB"/></marker>
+  </defs>
+  <style>
+    .t { fill: #0F172A; font-size: 15px; font-weight: 700; }
+    .s { fill: #334155; font-size: 12px; }
+    .m { fill: #475569; font-size: 11px; }
+    .c { fill: #0F172A; font-size: 12px; font-family: Consolas, Menlo, monospace; }
+    .band { fill: #F1F5F9; }
+    .bandt { fill: #475569; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; }
+    .life { stroke: #CBD5E1; stroke-width: 1.4; stroke-dasharray: 4 4; }
+    .call { stroke: #2563EB; stroke-width: 1.8; fill: none; }
+    .ret { stroke: #475569; stroke-width: 1.4; stroke-dasharray: 6 4; fill: none; }
+  </style>
+  <rect x="0" y="0" width="1200" height="720" rx="16" fill="#FFFFFF"/>
+  <rect x="0.5" y="0.5" width="1199" height="719" rx="16" fill="none" stroke="#E2E8F0"/>
+
+  <text x="40" y="38" font-size="20" font-weight="700" fill="#0F172A">Request flow</text>
+  <text x="40" y="58" font-size="13" fill="#64748B">Orient, search, read the cited section, cite it: the loop an agent runs against kb-server</text>
+
+  <!-- participants -->
+  <rect x="50" y="80" width="200" height="48" rx="10" fill="#F1F5F9" stroke="#334155" stroke-width="1.4"/>
+  <text x="150" y="110" class="t" text-anchor="middle">Coding agent</text>
+  <rect x="420" y="80" width="200" height="48" rx="10" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.6"/>
+  <text x="520" y="102" class="t" text-anchor="middle">kb-server</text>
+  <text x="520" y="119" class="m" text-anchor="middle">MCP tools</text>
+  <rect x="730" y="80" width="200" height="48" rx="10" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.6"/>
+  <text x="830" y="102" class="t" text-anchor="middle">Knowledge index</text>
+  <text x="830" y="119" class="m" text-anchor="middle">Lucene, inside kb-server</text>
+  <rect x="980" y="80" width="180" height="48" rx="10" fill="#F8FAFC" stroke="#64748B" stroke-width="1.4" stroke-dasharray="5 4"/>
+  <text x="1070" y="102" class="t" text-anchor="middle">Ollama</text>
+  <text x="1070" y="119" class="m" text-anchor="middle">optional</text>
+
+  <!-- lifelines -->
+  <path d="M150,128 V620" class="life"/>
+  <path d="M520,128 V620" class="life"/>
+  <path d="M830,128 V620" class="life"/>
+  <path d="M1070,128 V620" class="life"/>
+
+  <!-- once per session -->
+  <rect x="40" y="144" width="1120" height="22" rx="4" class="band"/>
+  <text x="52" y="159" class="bandt">ONCE PER SESSION</text>
+  <text x="335" y="190" class="c" text-anchor="middle">getKnowledgeBaseOverview()</text>
+  <path d="M150,198 H518" class="call" marker-end="url(#a-blue)"/>
+  <text x="335" y="222" class="s" text-anchor="middle">repositories, categories, one line per document</text>
+  <path d="M520,230 H152" class="ret" marker-end="url(#a-slate)"/>
+
+  <!-- per question -->
+  <rect x="40" y="252" width="1120" height="22" rx="4" class="band"/>
+  <text x="52" y="267" class="bandt">PER QUESTION</text>
+  <text x="335" y="298" class="c" text-anchor="middle">searchKnowledgeBase("how is a late fee calculated")</text>
+  <path d="M150,306 H518" class="call" marker-end="url(#a-blue)"/>
+
+  <text x="795" y="330" class="s" text-anchor="middle">embed the query, with the model's query prefix</text>
+  <path d="M520,338 H1068" class="call" stroke-dasharray="5 4" marker-end="url(#a-blue)"/>
+  <text x="795" y="362" class="s" text-anchor="middle">query vector (skipped when embeddings are off)</text>
+  <path d="M1070,370 H522" class="ret" marker-end="url(#a-slate)"/>
+
+  <text x="675" y="394" class="s" text-anchor="middle">BM25 + HNSW search, filters in both</text>
+  <path d="M520,402 H828" class="call" marker-end="url(#a-blue)"/>
+  <path d="M830,416 H868 V446 H832" class="call" marker-end="url(#a-blue)"/>
+  <text x="880" y="428" class="s">Reciprocal Rank Fusion (k = 60),</text>
+  <text x="880" y="444" class="s">best chunk per section, top K</text>
+  <text x="675" y="470" class="s" text-anchor="middle">ranked section hits</text>
+  <path d="M830,478 H522" class="ret" marker-end="url(#a-slate)"/>
+
+  <text x="335" y="500" class="c" text-anchor="middle">sample/concepts/late-fees.md#calculation</text>
+  <path d="M520,508 H152" class="ret" marker-end="url(#a-slate)"/>
+  <text x="335" y="526" class="m" text-anchor="middle">each hit: repository, breadcrumb, line range, status, excerpt</text>
+
+  <!-- read -->
+  <rect x="40" y="544" width="1120" height="22" rx="4" class="band"/>
+  <text x="52" y="559" class="bandt">READ BEFORE RELYING ON IT</text>
+  <text x="335" y="590" class="c" text-anchor="middle">readKnowledgeBase(path, anchor)</text>
+  <path d="M150,598 H518" class="call" marker-end="url(#a-blue)"/>
+  <text x="335" y="622" class="s" text-anchor="middle">the section text and its line range</text>
+  <path d="M520,630 H152" class="ret" marker-end="url(#a-slate)"/>
+
+  <!-- notes -->
+  <rect x="40" y="650" width="540" height="48" rx="10" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2"/>
+  <text x="56" y="670" class="s">The agent cites sample/concepts/late-fees.md#calculation in its</text>
+  <text x="56" y="688" class="s">answer, code or review: the citation is the argument of the next read.</text>
+  <rect x="620" y="650" width="540" height="48" rx="10" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.2"/>
+  <text x="636" y="670" class="s">kb-explorer takes the same path over REST:</text>
+  <text x="636" y="688" class="s">GET /api/kb/search/hybrid?query=… reaches the same index.</text>
+</svg>

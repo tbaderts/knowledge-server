@@ -63,3 +63,46 @@ test('the API base is relative by default, so a proxy serves it', async () => {
   await kbApi.listDocuments();
   assert.equal(urls[0], '/api/kb/documents');
 });
+
+/** A streamed response whose body arrives in the given chunks. */
+function streamFetch(chunks: string[], status = 200, contentType = 'text/event-stream') {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+    calls.push({ url: String(url), init });
+    const body = new ReadableStream({
+      start(controller) {
+        chunks.forEach((c) => controller.enqueue(new TextEncoder().encode(c)));
+        controller.close();
+      },
+    });
+    return new Response(body, { status, headers: { 'Content-Type': contentType } });
+  }) as typeof fetch;
+  return calls;
+}
+
+test('chat posts the conversation and hands over each event as it is parsed, across chunk borders', async () => {
+  const calls = streamFetch(['event: text\ndata: {"text":"Re', 'newals"}\n\nevent: tool\ndata: {"name":"searchKnowledgeBase"}\n\n', 'event: done\ndata: {"sources":["sample/a.md"],"incomplete":false}']);
+  const events: unknown[] = [];
+  await kbApi.chat([{ role: 'user', content: 'q' }], new AbortController().signal, (e) => events.push(e));
+  assert.match(calls[0].url, /\/api\/kb\/chat$/);
+  assert.equal(calls[0].init?.method, 'POST');
+  assert.deepEqual(JSON.parse(String(calls[0].init?.body)), { messages: [{ role: 'user', content: 'q' }] });
+  assert.ok(calls[0].init?.signal, 'the request can be aborted');
+  assert.deepEqual(events, [
+    { type: 'text', text: 'Renewals' },
+    { type: 'tool', name: 'searchKnowledgeBase' },
+    { type: 'done', sources: ['sample/a.md'], incomplete: false },
+  ]);
+});
+
+test('chat rejects with the Problem detail of a non-2xx answer', async () => {
+  streamFetch([JSON.stringify({ title: 'Chat unavailable', detail: 'Chat is not enabled' })], 503, 'application/problem+json');
+  await assert.rejects(kbApi.chat([{ role: 'user', content: 'q' }], new AbortController().signal, () => {}), /Chat is not enabled \(HTTP 503\)/);
+});
+
+test('chatStatus reads the status endpoint', async () => {
+  const urls = captureFetch({ available: false, model: null, reason: 'Chat is not enabled' });
+  const status = await kbApi.chatStatus();
+  assert.match(urls[0], /\/api\/kb\/chat\/status$/);
+  assert.deepEqual(status, { available: false, model: null, reason: 'Chat is not enabled' });
+});

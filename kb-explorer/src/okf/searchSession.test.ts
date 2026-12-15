@@ -10,7 +10,7 @@ test('submit starts a search for the query, filters and mode; succeeded shows th
   const s = run({ type: 'submit', query: 'renewals', filters: { type: 'Concept', tag: '' } });
   assert.equal(s.status, 'loading');
   assert.equal(s.request, 1);
-  assert.deepEqual([s.query, s.filters, s.mode, s.showing], ['renewals', { type: 'Concept', tag: '' }, 'keyword', 'results']);
+  assert.deepEqual([s.query, s.filters, s.mode, s.showing], ['renewals', { type: 'Concept', tag: '' }, 'hybrid', 'results']);
   const done = searchSession(s, { type: 'succeeded', request: 1, results: [hit('a.md')] });
   assert.equal(done.status, 'done');
   assert.deepEqual(done.results.map((r) => r.path), ['a.md']);
@@ -55,7 +55,7 @@ test('failed records the message', () => {
 test('clear empties query and results and shows the document', () => {
   const s = run({ type: 'submit', query: 'q', filters: { tag: 'x' } }, { type: 'succeeded', request: 1, results: [hit('a.md')] }, { type: 'clear' });
   assert.deepEqual([s.query, s.results, s.status, s.showing, s.error], ['', [], 'idle', 'document', null]);
-  assert.equal(s.mode, 'keyword');
+  assert.equal(s.mode, 'hybrid');
 });
 
 test('clear and an empty submit cancel a search still in flight (review finding 5)', () => {

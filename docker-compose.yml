@@ -24,6 +24,12 @@ services:
       KNOWLEDGE_INDEX_EMBEDDINGS_ENABLED: ${EMBEDDINGS_ENABLED:-true}
       # Ollama on the Docker host (Docker Desktop); without it search runs BM25-only
       SPRING_AI_OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      # Chat in kb-explorer: off unless CHAT_ENABLED=true. Provider ollama (CHAT_MODEL names an Ollama
+      # chat model) or anthropic (needs ANTHROPIC_API_KEY; CHAT_MODEL empty = the default Claude model)
+      KNOWLEDGE_CHAT_ENABLED: ${CHAT_ENABLED:-false}
+      KNOWLEDGE_CHAT_PROVIDER: ${CHAT_PROVIDER:-ollama}
+      KNOWLEDGE_CHAT_MODEL: ${CHAT_MODEL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OTLP_EXPORT_ENABLED: ${OTLP_EXPORT_ENABLED:-false}
       OTLP_ENDPOINT: ${OTLP_ENDPOINT:-http://host.docker.internal:4318}
     extra_hosts:

@@ -23,24 +23,28 @@ API and keeps no state of its own; the markdown files stay the source of truth.
 
 ![kb-explorer architecture: the App shell, components, okf logic, theme tokens and the services that call kb-server's REST API](docs/images/kb-explorer-architecture.svg)
 
-- `App.tsx` is the shell: a header with the search bar, the tree on the left, the document or the
-  search results in the middle, and the table of contents, relations and links on the right. The
+- `App.tsx` is the shell: a header with the search bar and the Chat button, the tree on the left,
+  the document or the search results in the middle, and the table of contents, relations and links
+  on the right (or the chat panel, while it is open). The
   open document is in the URL (`?doc=<path>#anchor`), so deep links work.
 - `components/` render; `okf/` decides. The sidebar trees, search parameters, link resolution,
   relations, the document header and status logic are pure functions in `src/okf/`, each with its
   own `*.test.ts`, so the behaviour is tested without a browser.
-- `services/api.ts` is the REST client, and `services/queries.ts` holds the TanStack Query
+- `services/api.ts` is the REST client (including the streamed chat answer), and `services/queries.ts` holds the TanStack Query
   definitions that several components share.
 - In development Vite proxies `/api` to kb-server. In Docker, nginx serves the built app and
-  proxies `/api/` and `/mcp` to kb-server.
+  proxies `/api/` and `/mcp` to kb-server, with `/api/kb/chat` and `/mcp` unbuffered so streamed
+  answers arrive as they are written.
 
 ```
 src/
 ├── App.tsx              # the shell
 ├── components/          # TreeView, SearchBar, SearchResults, DocumentViewer, DocumentHeader,
-│                        # TableOfContents, RelationsPanel, LinksPanel, MermaidDiagram, Badges
-├── okf/                 # pure logic: sidebar, search, searchSession, links, relations, header,
-│                        # status, keyboard
+│                        # TableOfContents, RelationsPanel, LinksPanel, ChatPanel, HomePage,
+│                        # MermaidDiagram, Badges
+├── hooks/               # useChat: the conversation and its requests
+├── okf/                 # pure logic: sidebar, search, searchSession, chat, links, relations,
+│                        # header, status, keyboard
 ├── services/            # api.ts (the /api/kb client), queries.ts (shared queries)
 ├── theme/               # tokens.css and the style and contrast tests
 ├── types/               # API types
@@ -52,10 +56,10 @@ src/
 - **Repositories.** With several knowledge repositories, the folder view has a section per
   repository (unavailable ones are shown disabled), search can be limited to one repository, and
   every result and document shows its repository.
-- **Two tree views.** Concepts grouped by OKF type (capabilities by maturity, requirements by id),
-  or the folder structure with each folder's `index.md` as its entry. Filter chips by status and
+- **Two tree views.** The folder structure with each folder's `index.md` as its entry (the
+  default), or concepts grouped by OKF type (capabilities by maturity, requirements by id). Filter chips by status and
   trust tier.
-- **Search.** Keyword (BM25), semantic (embeddings) or hybrid (rank-fused), with type, tag and
+- **Search.** Hybrid (rank-fused, the default), keyword (BM25) or semantic (embeddings), with type, tag and
   repository filters. `/` focuses the search, `Esc` clears it, and "Back to results" returns from an
   opened document.
 - **Documents.** Markdown with GitHub-flavoured tables, syntax-highlighted code and Mermaid
@@ -66,6 +70,15 @@ src/
   document. A target that matches no document is struck through. The header shows the document's
   other names ("Also known as"). Both come from `GET /api/kb/documents/relations`; with a server
   that lacks the endpoint they are not shown.
+- **Chat.** The Chat button opens a panel that answers questions from the knowledge base through
+  kb-server's `/api/kb/chat`.
+  - The answer streams in as Markdown and ends with its sources, the documents the model searched
+    or read; each opens in the viewer.
+  - Stop cancels an answer, Clear empties the conversation, and "Summarise this document" asks about
+    the open document.
+  - The conversation stays in the browser, and up to 10 earlier exchanges go with each question.
+  - The panel names the model answering and its provider, e.g. "qwen3:4b · Ollama".
+  - When chat is off on the server, the panel says why and the input is disabled.
 - **Design tokens.** Colours and font sizes come only from `src/theme/tokens.css` (dark theme).
   `src/theme/styleRules.test.ts` and `src/theme/contrast.test.ts` enforce the rules and WCAG
   contrast.
@@ -80,7 +93,7 @@ npm install && npm run dev                                                      
 ```
 
 **Docker.** The `Dockerfile` builds the app (type check and bundle) and serves `dist/` with nginx,
-which proxies `/api/` and `/mcp` to `kb-server:8091`. The root `docker-compose.yml` runs both
+which proxies `/api/` and `/mcp` to `kb-server:8091` (chat answers and MCP unbuffered). The root `docker-compose.yml` runs both
 components; the UI is then on http://localhost:8097.
 
 | Command | What it does |

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { AlertTriangle, FileText, Copy, Check } from 'lucide-react';
+import { AlertTriangle, Copy, Check } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { omsCodeTheme } from '../theme/codeTheme';
 import { kbApi } from '../services/api';
@@ -10,6 +10,7 @@ import { stripFrontMatter } from '../utils/frontMatter';
 import { resolveDocLink, slugify } from '../okf/links';
 import DocumentHeader from './DocumentHeader';
 import MermaidDiagram from './MermaidDiagram';
+import HomePage from './HomePage';
 
 interface DocumentViewerProps {
   selectedDoc: string | null;
@@ -56,17 +57,7 @@ export default function DocumentViewer({ selectedDoc, anchor, onSelectDoc }: Doc
     setTimeout(() => setCopiedCode(null), 2000);
   };
 
-  if (!selectedDoc) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center p-8 text-center">
-        <FileText className="mb-3 h-10 w-10 text-muted" />
-        <h2 className="mb-1 text-lg font-semibold text-strong">Knowledge base</h2>
-        <p className="max-w-md text-sm text-muted">
-          Pick a document in the tree, or press <kbd className="rounded-sm border border-border-strong bg-raised px-1 font-mono text-xs text-text">/</kbd> to search.
-        </p>
-      </div>
-    );
-  }
+  if (!selectedDoc) return <HomePage onSelectDoc={onSelectDoc} />;
 
   if (isLoading) {
     return (

@@ -63,7 +63,7 @@ beforeEach(() => {
   api.listSections.mockResolvedValue([]);
   api.searchKeyword.mockResolvedValue(DOCS.map((d) => ({ path: d.path, score: 90, snippet: 'a snippet' })));
   api.searchSemantic.mockResolvedValue([hit(DOCS[1].path)]);
-  api.searchHybrid.mockResolvedValue([hit(DOCS[0].path)]);
+  api.searchHybrid.mockResolvedValue(DOCS.map((d) => hit(d.path)));
 });
 
 afterEach(() => {
@@ -87,7 +87,7 @@ describe('KB explorer', () => {
     const group = screen.getByRole('group', { name: 'Search mode' });
     const modes = within(group).getAllByRole('button');
     expect(modes.map((b) => b.textContent?.trim())).toEqual(['Keyword', 'Semantic', 'Hybrid']);
-    expect(modes.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+    expect(modes.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']); // hybrid by default
     const bar = searchInput().closest('form')!;
     expect(within(bar).getByLabelText('Filter by type')).toBeTruthy();
     expect(within(bar).getByLabelText('Filter by tag')).toBeTruthy();
@@ -100,7 +100,8 @@ describe('KB explorer', () => {
     await screen.findByText('Loan Lifecycle');
     fireEvent.change(screen.getByLabelText('Filter by tag'), { target: { value: 'fees' } });
     await search('lifecycle');
-    expect(api.searchKeyword).toHaveBeenCalledWith('lifecycle', 20, { type: '', tag: 'fees', repository: '' });
+    expect(api.searchHybrid).toHaveBeenCalledWith('lifecycle', 20, { type: '', tag: 'fees', repository: '' });
+    expect(api.searchKeyword).not.toHaveBeenCalled();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Semantic' }));
     });
@@ -124,28 +125,31 @@ describe('KB explorer', () => {
       fireEvent.click(back);
     });
     expect(screen.getAllByTestId('search-result')).toHaveLength(2);
-    expect(api.searchKeyword).toHaveBeenCalledTimes(1); // no new request
-    api.searchKeyword.mockResolvedValueOnce([{ path: DOCS[1].path, score: 50, snippet: '' }]);
+    expect(api.searchHybrid).toHaveBeenCalledTimes(1); // no new request
+    api.searchHybrid.mockResolvedValueOnce([hit(DOCS[1].path)]);
     await search('checkout');
     await waitFor(() => expect(screen.getAllByTestId('search-result')).toHaveLength(1));
   });
 
   it('shows each hit by rank, not as a misleading percentage', async () => {
     // The API's scores are rank-fusion values (about 1/61), not percentages
-    api.searchKeyword.mockResolvedValueOnce(DOCS.map((d, i) => ({ path: d.path, score: 1 / (61 + i), snippet: '' })));
+    api.searchHybrid.mockResolvedValueOnce(
+      DOCS.map((d, i) => ({ ...hit(d.path), keywordScore: 1 / (61 + i), semanticScore: 1 / (61 + i), hybridScore: 2 / (61 + i), matchType: 'hybrid' as const })),
+    );
     renderApp();
     await screen.findByText('Loan Lifecycle');
     await search('lifecycle');
     const results = await screen.findAllByTestId('search-result');
     expect(results.map((r) => within(r).getByTestId('result-rank').textContent)).toEqual(['#1', '#2']);
     expect(results[0].textContent).not.toMatch(/\d+%/);
+    expect(results[0].textContent).toMatch(/Matched by keyword and meaning/);
 
-    api.searchHybrid.mockResolvedValueOnce([{ ...hit(DOCS[0].path), keywordScore: 0.016, semanticScore: 0.016, hybridScore: 0.032, matchType: 'hybrid' }]);
+    api.searchKeyword.mockResolvedValueOnce([{ path: DOCS[0].path, score: 1 / 61, snippet: '' }]);
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Hybrid' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Keyword' }));
     });
     await waitFor(() => expect(screen.getAllByTestId('search-result')).toHaveLength(1));
-    expect(screen.getByTestId('search-result').textContent).toMatch(/Matched by keyword and meaning/);
+    expect(screen.getByTestId('search-result').textContent).not.toMatch(/\d+%/);
   });
 
   it('slash focuses search, Esc clears it', async () => {
@@ -170,13 +174,13 @@ describe('KB explorer', () => {
     expect(searchInput().value).toBe('');
     expect(screen.queryAllByTestId('search-result')).toHaveLength(0);
     expect(screen.queryByRole('region', { name: 'Search results' })).toBeNull();
-    // the document view is back: with no document open, its welcome screen
-    expect(screen.getByRole('heading', { name: 'Knowledge base' })).toBeTruthy();
+    // the document view is back: with no document open, the home page
+    expect(screen.getByRole('heading', { name: 'Welcome to KB Explorer' })).toBeTruthy();
   });
 
   it('searching shows progress in the results pane only', async () => {
-    let answer!: (hits: { path: string; score: number; snippet: string }[]) => void;
-    api.searchKeyword.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    let answer!: (hits: HybridSearchHit[]) => void;
+    api.searchHybrid.mockReturnValueOnce(new Promise((r) => (answer = r)));
     renderApp();
     await screen.findByText('Loan Lifecycle');
     await search('lifecycle');
@@ -195,7 +199,7 @@ describe('KB explorer', () => {
   });
 
   it('a failed search shows an inline error', async () => {
-    api.searchKeyword.mockRejectedValueOnce(new Error('Search failed with HTTP 503'));
+    api.searchHybrid.mockRejectedValueOnce(new Error('Search failed with HTTP 503'));
     renderApp();
     await screen.findByText('Loan Lifecycle');
     await search('lifecycle');
@@ -212,6 +216,31 @@ describe('KB explorer', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('sample/missing.md');
     expect(alert.textContent).toMatch(/404/);
+  });
+
+  it('the logo links home: it closes the document and resets the search', async () => {
+    window.history.replaceState(null, '', `/?doc=${encodeURIComponent(DOCS[1].path)}`);
+    renderApp();
+    await screen.findByText(`Body of ${DOCS[1].path}.`);
+    await search('lifecycle');
+    await screen.findAllByTestId('search-result');
+    const home = screen.getByRole('link', { name: 'KB Explorer home' });
+    expect(screen.getByRole('banner').contains(home)).toBe(true);
+    await act(async () => {
+      fireEvent.click(home);
+    });
+    expect(screen.getByRole('heading', { name: 'Welcome to KB Explorer' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Search results' })).toBeNull();
+    expect(searchInput().value).toBe('');
+    expect(window.location.search).toBe('');
+  });
+
+  it('the home page shows the knowledge base at a glance and its features', async () => {
+    renderApp();
+    await waitFor(() => expect(screen.getByLabelText('Knowledge base at a glance').textContent).toContain('Documents2'));
+    const features = screen.getByRole('region', { name: 'Features' });
+    expect(within(features).getByRole('heading', { name: 'Search three ways' })).toBeTruthy();
+    expect(within(features).getByRole('heading', { name: 'Browse by folder or type' })).toBeTruthy();
   });
 
   it('a deep link opens its document', async () => {
@@ -405,16 +434,18 @@ describe('existing behaviour still works', () => {
     expect(screen.queryByText(/Failed to load relations/)).toBeNull();
   });
 
-  it('the tree switches between Types and Folders', async () => {
+  it('the tree shows Folders by default and switches to Types', async () => {
     renderApp();
     await within(tree()).findByText('Loan Lifecycle');
     const view = within(tree()).getByRole('group', { name: 'Tree view' });
-    expect(within(view).getByRole('button', { name: /Types/ }).getAttribute('aria-pressed')).toBe('true');
-    await act(async () => {
-      fireEvent.click(within(view).getByRole('button', { name: /Folders/ }));
-    });
+    expect(within(view).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Folders', 'Types']);
     expect(within(view).getByRole('button', { name: /Folders/ }).getAttribute('aria-pressed')).toBe('true');
     expect(within(tree()).getByText('concepts')).toBeTruthy(); // folders are shown
+    await act(async () => {
+      fireEvent.click(within(view).getByRole('button', { name: /Types/ }));
+    });
+    expect(within(view).getByRole('button', { name: /Types/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(tree()).queryByText('concepts')).toBeNull();
     expect(within(tree()).getByText('Loan Lifecycle')).toBeTruthy();
   });
 
@@ -466,9 +497,6 @@ describe('KB explorer with several knowledge repositories', () => {
   it('shows a section per repository in the folder view, unavailable ones disabled', async () => {
     renderApp();
     await screen.findByText('Loan Lifecycle');
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Folders/ }));
-    });
     const aside = screen.getByRole('complementary', { name: 'Documents' });
     expect(within(aside).getByRole('button', { name: /sample/ })).toBeTruthy();
     expect(within(aside).getByRole('button', { name: /handbook/ })).toBeTruthy();
@@ -484,6 +512,6 @@ describe('KB explorer with several knowledge repositories', () => {
     expect(within(select).queryByRole('option', { name: 'ghost' })).toBeNull();
     fireEvent.change(select, { target: { value: 'handbook' } });
     await search('setup');
-    expect(api.searchKeyword).toHaveBeenCalledWith('setup', 20, { type: '', tag: '', repository: 'handbook' });
+    expect(api.searchHybrid).toHaveBeenCalledWith('setup', 20, { type: '', tag: '', repository: 'handbook' });
   });
 });

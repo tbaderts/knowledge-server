@@ -112,3 +112,25 @@ export interface RepositoryInfo {
   available: boolean;
   documentCount: number;
 }
+
+// Chat over the knowledge base: GET /api/kb/chat/status
+export interface ChatStatus {
+  available: boolean;
+  // 'ollama' (local) or 'anthropic' (hosted); may be absent from servers before KS-0013
+  provider?: string;
+  model: string | null;
+  reason: string | null;
+}
+
+// One message of the conversation sent to POST /api/kb/chat
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+// The server-sent events of POST /api/kb/chat: text and tool events, then exactly one done or error
+export type ChatStreamEvent =
+  | { type: 'text'; text: string }
+  | { type: 'tool'; name: string }
+  | { type: 'done'; sources: string[]; incomplete: boolean }
+  | { type: 'error'; message: string };

@@ -32,7 +32,7 @@ export type SearchAction =
 export const INITIAL_SESSION: SearchSession = {
   query: '',
   filters: {},
-  mode: 'keyword',
+  mode: 'hybrid',
   status: 'idle',
   request: 0,
   results: [],

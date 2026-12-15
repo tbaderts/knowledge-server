@@ -16,8 +16,21 @@ spring:
         # Default profile: MCP over stdio (stdin/stdout), what an MCP client starts as a subprocess.
         # The local and dev profiles switch it off and serve /mcp over HTTP instead.
         stdio: true
+    # Hosted chat model, only with knowledge.chat.provider=anthropic. The key is read from the
+    # environment only; questions and the documents the tools return are sent to Anthropic.
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY:}
+      chat:
+        options:
+          model: claude-haiku-5-5
+          max-tokens: 2048
     ollama:
       base-url: http://localhost:11434
+      chat:
+        options:
+          num-ctx: 8192           # Ollama's default 4096 silently cuts long tool results
+          # think-option: not set, so the model decides. false speeds up hybrid models (the original
+          # qwen3); thinking-only ones such as qwen3:4b (2507) then write the reasoning into the answer.
       embedding:
         options:
           model: mxbai-embed-large   # 1024-dim, strong retrieval quality
@@ -43,6 +56,18 @@ knowledge:
   # name, its value the target or targets. None by default. Environment: KNOWLEDGE_RELATIONS_KEYS=a,b
   # relations:
   #   keys: [partOf, owner]
+  # Chat over the knowledge base (POST /api/kb/chat, used by kb-explorer): off by default. It needs a
+  # chat model with tool calling: in Ollama (default), e.g. `ollama pull qwen3:4b`, or Anthropic's
+  # Claude (provider anthropic and ANTHROPIC_API_KEY). Environment: KNOWLEDGE_CHAT_ENABLED=true,
+  # KNOWLEDGE_CHAT_PROVIDER, KNOWLEDGE_CHAT_MODEL=qwen3:4b
+  chat:
+    enabled: false
+    provider: ollama              # ollama | anthropic (KNOWLEDGE_CHAT_PROVIDER); anthropic needs ANTHROPIC_API_KEY
+    model: ""                     # empty: the provider's default (spring.ai.<provider>.chat.options.model)
+    max-steps: 8                  # tool calls per question; then the answer ends as incomplete
+    max-history-messages: 21      # 10 earlier exchanges plus the new question
+    max-message-chars: 8000       # per conversation message sent to the model
+    max-tool-result-chars: 20000  # per tool result sent to the model
   index:
     cache-dir: .kb-index          # persistent embedding cache (content-hash keyed)
     min-section-chars: 200        # merge smaller sections with a neighbor

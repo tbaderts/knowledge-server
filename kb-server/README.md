@@ -175,6 +175,7 @@ use the `repository` filter for a focused search in one of them. Excerpts are ab
 | `io.kbserver.index` | Lucene index, hybrid search and RRF (`KnowledgeIndexService`), chunking (`SectionChunker`, `SectionChunk`), embeddings (`EmbeddingService`), settings (`KnowledgeIndexProperties`). |
 | `io.kbserver.docs` | Repositories (`RepositoryProperties`, `KnowledgeRepository`), document discovery and I/O (`DocumentRepository`, `DocumentFileUtils`), markdown (`MarkdownParser`, `MarkdownAnchors`), front matter (`FrontMatter`, `OkfMetadata`), links (`ConceptLinks`) and relations (`ConceptRelations`, `RelationProperties`). |
 | `io.kbserver.api` | REST API for kb-explorer (`KnowledgeApiController`). |
+| `io.kbserver.chat` | Chat over the knowledge base: the endpoint (`ChatApiController`), the tool loop (`KnowledgeChatService`), its sources (`ChatSources`), prompt (`ChatPrompts`), wiring (`ChatConfig`), settings (`ChatProperties`), the provider choice (`ChatProviderEnvironment`) and the API key's log filter (`ApiKeyLogGuard`). |
 
 ## Core features
 
@@ -264,9 +265,65 @@ Served under `/api/kb` with the `local` and `dev` profiles, for kb-explorer.
 | `GET /search/semantic?query=&repository=` | Vector hits |
 | `GET /search/hybrid?query=&repository=` | Fused hits |
 | `GET /health` | Status and document count |
+| `GET /chat/status` | `{available, provider, model, reason}`: whether chat answers, through which provider and model, and why not |
+| `POST /chat` | Body `{messages: [{role: "user" \| "assistant", content}]}`, ending with the question. Streams `text/event-stream`: `text` `{text}` and `tool` `{name}` events, then one `done` `{sources, incomplete}` or `error` `{message}` |
 
 An unknown `repository` is a `400` with an RFC 7807 `application/problem+json` body. CORS allows the
 Vite dev server origins `http://localhost:5173` to `5177`.
+
+### Chat
+
+`POST /api/kb/chat` answers a question from the knowledge base. It is off by default
+(`knowledge.chat.enabled`).
+
+- **How it answers.** The question goes to the chat model with a system prompt and the knowledge
+  tools (`searchKnowledgeBase`, `readKnowledgeBase`, `getKnowledgeBaseOverview`,
+  `getRelatedKnowledge`). The server runs each tool call the model asks for and sends the result
+  back, step by step, until the model answers. The tools are the ones MCP clients get, so paths stay
+  confined to the repositories.
+- **Provider.** `knowledge.chat.provider` chooses the model, at startup:
+  - `ollama` (default): any Ollama model with tool calling, e.g. `ollama pull qwen3:4b`, named by
+    `knowledge.chat.model` (or `spring.ai.ollama.chat.options.model`).
+  - `anthropic`: Claude through the Anthropic API, `claude-haiku-5-5` unless `knowledge.chat.model`
+    (or `spring.ai.anthropic.chat.options.model`) names another. The key comes only from the
+    `ANTHROPIC_API_KEY` environment variable, an API key from the Claude Console. **The questions,
+    the conversation and the document excerpts the tools return are sent to Anthropic.**
+
+  Only the selected provider's chat model is created (`ChatProviderEnvironment` sets
+  `spring.ai.model.chat`); embeddings stay on Ollama. Without a key, or with an unknown provider,
+  the server starts as usual and the chat status says why chat is unavailable. The key never
+  appears in the status, an error or the log: error messages are redacted, and `ApiKeyLogGuard`
+  drops any log line that contains it. The tool loop is the same for both: the code uses Spring
+  AI's provider-neutral `ChatModel`.
+
+  `knowledge.chat.model` applies to whichever provider is selected, so clear it (or name a Claude
+  model) when switching from Ollama to Anthropic. Setting Spring AI's own `spring.ai.model.chat`
+  overrides the provider choice and bypasses these checks; set `knowledge.chat.provider` instead.
+- **Ollama settings.**
+  - `spring.ai.ollama.chat.options.num-ctx: 8192` (default). Ollama's own default of 4096 tokens
+    silently drops part of the prompt once a document is read, so answers get worse without an
+    error. A larger context costs GPU memory.
+  - `spring.ai.ollama.chat.options.think-option`: not set by default, so the model decides. `false`
+    makes hybrid models (the original qwen3) answer sooner. Thinking-only models, such as Ollama's
+    current `qwen3:4b` (Qwen3-4B-2507), do not stop reasoning: they write it into the answer.
+
+  Measured on a 6 GB laptop GPU (RTX 3060) with `qwen3:4b` at 8192: 3.9 GB of VRAM (plus 0.6 GB
+  for `mxbai-embed-large`), and correct answers with sources after about 2 minutes, most of it
+  hidden reasoning. Larger models spill onto the CPU and get much slower. For faster local answers,
+  try a non-thinking model (e.g. `qwen3:4b-instruct`); for better and faster ones, the `anthropic`
+  provider. Ollama unloads idle models when it needs room, but not memory held by other programs.
+- **Sources.** The final `done` event lists the documents the tools found or read, each once, in
+  first-seen order. Only real document paths are listed; the model's own text never adds one.
+- **Limits.**
+  - Only the last 21 messages are sent: 10 earlier exchanges plus the question.
+  - Each message is cut to `max-message-chars` and each tool result to `max-tool-result-chars`.
+  - After `max-steps` tool calls the answer ends with `incomplete: true`.
+- **Errors.**
+  - An invalid conversation is a `400` and chat being off or without a model is a `503`, both
+    Problem+JSON and both before any model call.
+  - A model failure during the answer (for example, Ollama unreachable or a rejected API key) ends
+    the stream with an `error` event.
+- **The conversation is not stored.** kb-explorer keeps it in the browser.
 
 ## Run
 
@@ -345,11 +402,29 @@ knowledge:
       query-prefix: "Represent this sentence for searching relevant passages: "
       document-prefix: ""
       batch-size: 16
+  chat:
+    enabled: false                # POST /api/kb/chat answers only when true
+    provider: ollama              # ollama | anthropic
+    model: qwen3:4b               # a chat model with tool calling; empty = the provider's default
+    max-steps: 8                  # tool calls per question
+    max-history-messages: 21      # 10 earlier exchanges + the question
+    max-message-chars: 8000
+    max-tool-result-chars: 20000
 
 spring:
   ai:
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY:}  # environment only, never in a file you commit
+      chat:
+        options:
+          model: claude-haiku-5-5
+          max-tokens: 2048
     ollama:
       base-url: http://localhost:11434
+      chat:
+        options:
+          num-ctx: 8192             # context size of the chat model
+          # think-option: false     # only for hybrid models; unset = the model decides
       embedding:
         options:
           model: mxbai-embed-large
@@ -359,6 +434,8 @@ The default configuration serves the sample repository, `../examples/sample-know
 `sample`. Repository names are lowercase (`[a-z0-9][a-z0-9._-]*`) and unique; a bad or duplicate
 name fails startup. The environment form is `KNOWLEDGE_REPOSITORIES_0_NAME` and
 `KNOWLEDGE_REPOSITORIES_0_PATH`, then `_1_` and so on, and `KNOWLEDGE_RELATIONS_KEYS=partOf,owner`.
+Chat is `KNOWLEDGE_CHAT_ENABLED=true` with `KNOWLEDGE_CHAT_PROVIDER` (`ollama` or `anthropic`),
+`KNOWLEDGE_CHAT_MODEL=<model>` and, for Anthropic, `ANTHROPIC_API_KEY`.
 
 **Changing the embedding model** also means setting its prefixes:
 

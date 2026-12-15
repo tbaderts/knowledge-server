@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, MessageSquare } from 'lucide-react';
 import KbLogo from './components/KbLogo';
 import SearchBar from './components/SearchBar';
 import TreeView from './components/TreeView';
@@ -9,6 +9,8 @@ import TableOfContents from './components/TableOfContents';
 import SearchResults from './components/SearchResults';
 import LinksPanel from './components/LinksPanel';
 import RelationsPanel from './components/RelationsPanel';
+import ChatPanel from './components/ChatPanel';
+import { useChat } from './hooks/useChat';
 import { kbApi } from './services/api';
 import type { SearchFilters } from './okf/search';
 import { docFromLocation, locationForDoc } from './okf/links';
@@ -45,7 +47,11 @@ function App({ queryClient }: { queryClient?: QueryClient }) {
   const [selectedDoc, setSelectedDoc] = useState<string | null>(initial.path);
   const [selectedAnchor, setSelectedAnchor] = useState<string | undefined>(initial.anchor);
   const [session, dispatch] = useReducer(searchSession, INITIAL_SESSION);
+  const chat = useChat();
+  const [chatOpen, setChatOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  // Bumped by the home link: remounts the search bar so its query and filters reset too
+  const [home, setHome] = useState(0);
 
   // Dark only
   useEffect(() => {
@@ -100,6 +106,15 @@ function App({ queryClient }: { queryClient?: QueryClient }) {
     dispatch({ type: 'openResult' });
   };
 
+  /** The logo: back to the start page, with the search and its filters reset. */
+  const goHome = () => {
+    setSelectedDoc(null);
+    setSelectedAnchor(undefined);
+    if (window.location.search || window.location.hash) window.history.pushState(null, '', window.location.pathname);
+    dispatch({ type: 'clear' });
+    setHome((n) => n + 1);
+  };
+
   const showingResults = session.query !== '' && session.showing === 'results';
   const canGoBack = session.query !== '' && session.showing === 'document' && session.status !== 'idle';
 
@@ -107,18 +122,42 @@ function App({ queryClient }: { queryClient?: QueryClient }) {
     <QueryClientProvider client={client}>
       <div className="flex h-screen flex-col bg-bg font-sans text-text">
         <header className="flex h-14 shrink-0 items-center justify-between gap-6 border-b border-border bg-surface px-5">
-          <div className="flex shrink-0 items-center gap-4 text-strong">
+          <a
+            href={window.location.pathname}
+            onClick={(e) => {
+              // a plain click stays in the app; modified clicks (new tab) keep the browser's behaviour
+              if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
+              goHome();
+            }}
+            title="KB Explorer home"
+            aria-label="KB Explorer home"
+            className="group flex shrink-0 items-center gap-4 rounded-md text-strong focus-visible:outline-2 focus-visible:outline-accent"
+          >
             <KbLogo size={28} className="block" />
             <span className="h-6 w-px bg-border-strong" aria-hidden="true" />
-            <h1 className="m-0 text-lg font-medium text-muted">{APP_NAME}</h1>
-          </div>
+            <h1 className="m-0 text-lg font-medium text-muted group-hover:text-text">{APP_NAME}</h1>
+          </a>
           <SearchBar
+            key={home}
             ref={searchRef}
             mode={session.mode}
             onModeChange={(m) => dispatch({ type: 'modeChanged', mode: m })}
             onSearch={(q, f) => dispatch({ type: 'submit', query: q, filters: f })}
             onClear={() => dispatch({ type: 'clear' })}
           />
+          <button
+            type="button"
+            onClick={() => setChatOpen((open) => !open)}
+            aria-pressed={chatOpen}
+            title="Ask the knowledge base"
+            className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-3 text-sm font-medium transition-colors ${
+              chatOpen ? 'border-accent bg-accent text-on-accent' : 'border-border-strong text-text hover:bg-hover'
+            }`}
+          >
+            <MessageSquare className="h-4 w-4" />
+            Chat
+          </button>
         </header>
 
         <div className="flex min-h-0 flex-1">
@@ -160,7 +199,11 @@ function App({ queryClient }: { queryClient?: QueryClient }) {
             )}
           </main>
 
-          {selectedDoc && !showingResults && (
+          {chatOpen ? (
+            <aside className="w-96 shrink-0 border-l border-border bg-surface" aria-label="Chat">
+              <ChatPanel chat={chat} selectedDoc={selectedDoc} onSelectDoc={handleSelectDoc} />
+            </aside>
+          ) : selectedDoc && !showingResults && (
             <aside className="w-64 shrink-0 overflow-y-auto border-l border-border bg-surface" aria-label="On this page">
               <TableOfContents documentPath={selectedDoc} />
               <RelationsPanel documentPath={selectedDoc} onSelectDoc={handleSelectDoc} />

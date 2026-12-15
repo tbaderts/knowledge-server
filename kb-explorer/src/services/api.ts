@@ -1,5 +1,6 @@
-import type { DocMeta, DocContent, DocLinks, DocRelations, SearchHit, HybridSearchHit, DocSection, RepositoryInfo } from '../types/index.ts';
+import type { DocMeta, DocContent, DocLinks, DocRelations, SearchHit, HybridSearchHit, DocSection, RepositoryInfo, ChatMessage, ChatStatus, ChatStreamEvent } from '../types/index.ts';
 import { searchParams, type SearchFilters } from '../okf/search.ts';
+import { parseSse } from '../okf/chat.ts';
 
 // Relative by default: the Vite dev server and the nginx image proxy /api to kb-server. Override with
 // VITE_KB_API_URL, e.g. http://localhost:8091/api/kb, to call a server directly.
@@ -91,5 +92,49 @@ export const kbApi = {
     const response = await fetch(`${API_BASE_URL}/documents/sections?${params}`);
     if (!response.ok) throw new Error(`Failed to list sections for: ${path}`);
     return response.json();
+  },
+
+  /**
+   * Whether chat over the knowledge base is available, and why not
+   */
+  async chatStatus(): Promise<ChatStatus> {
+    const response = await fetch(`${API_BASE_URL}/chat/status`);
+    if (!response.ok) throw new Error(`Chat status failed with HTTP ${response.status}`);
+    return response.json();
+  },
+
+  /**
+   * Asks the last question of the conversation and streams the answer: `onEvent` gets each
+   * server-sent event as it arrives. Resolves when the stream ends; rejects on a non-2xx answer with
+   * the server's Problem detail, and with an AbortError when `signal` aborts.
+   */
+  async chat(messages: ChatMessage[], signal: AbortSignal, onEvent: (event: ChatStreamEvent) => void): Promise<void> {
+    const response = await fetch(`${API_BASE_URL}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/problem+json' },
+      body: JSON.stringify({ messages }),
+      signal,
+    });
+    if (!response.ok) {
+      let detail = '';
+      try {
+        detail = ((await response.json()) as { detail?: string }).detail ?? '';
+      } catch {
+        // not Problem+JSON
+      }
+      throw new Error(detail ? `${detail} (HTTP ${response.status})` : `Chat failed with HTTP ${response.status}`);
+    }
+    if (!response.body) throw new Error('Chat failed: the answer has no body');
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
+      const { events, rest } = parseSse(done ? `${buffer}\n\n` : buffer);
+      events.forEach(onEvent);
+      buffer = rest;
+      if (done) return;
+    }
   },
 };

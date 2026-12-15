@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import io.kbserver.api.KnowledgeApiController;
 import io.kbserver.api.KnowledgeApiController.RepositoryInfo;
+import io.kbserver.chat.ChatApiController;
+import io.kbserver.chat.ChatStatus;
 import io.kbserver.index.KnowledgeIndexService;
 import io.kbserver.kb.KnowledgeBaseTools;
 import io.kbserver.kb.RelatedKnowledgeTool;
@@ -45,9 +47,19 @@ class KbServerApplicationTests {
 	@Autowired
 	ToolCallbackProvider toolCallbacks;
 
+	@Autowired
+	ChatApiController chat;
+
 	@Test
 	void contextLoads() {
 		// Context loads without exceptions — embeddings and the Ollama client are disabled
+	}
+
+	@Test
+	void chatIsWiredAndOffByDefault() {
+		ChatStatus status = chat.status();
+		assertThat(status.available()).isFalse();
+		assertThat(status.reason()).contains("knowledge.chat.enabled");
 	}
 
 	@Test

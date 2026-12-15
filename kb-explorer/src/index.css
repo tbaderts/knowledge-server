@@ -124,6 +124,12 @@ body {
   font-size: var(--kb-font-size-md);
   line-height: 1.7;
 }
+/* Answers in the chat panel: the same Markdown styles, at the panel's smaller size */
+.chat-markdown {
+  font-size: var(--kb-font-size-sm);
+  line-height: 1.6;
+}
+
 .markdown-content h1 {
   margin: 0 0 var(--kb-space-4);
   padding-bottom: var(--kb-space-2);

@@ -1,0 +1,5 @@
+$ node docs-check.mjs --root ../..
+# cwd: tools/docs-check
+# started: 2026-12-15T16:14:35.568Z
+
+docs-check: 0 error(s)

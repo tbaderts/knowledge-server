@@ -92,6 +92,21 @@ Leave `KB_REPO2_*` unset for a single repository. For a third, copy the second s
 `docker-compose.yml` (its two environment entries and its volume). `.env.example` also lists the
 host ports (`SERVER_PORT`, `UI_PORT`, and `MLFLOW_PORT` for the optional MLflow service), the Ollama URL and the OTLP settings.
 
+**Chat.** kb-explorer's Chat panel answers questions from the knowledge base through kb-server. It
+is off by default. Two providers can answer:
+
+- **Ollama** (default, local). Pull a chat model with tool calling into the same Ollama
+  (`ollama pull qwen3:4b`) and set `CHAT_ENABLED=true` and `CHAT_MODEL=qwen3:4b` in `.env`.
+- **Anthropic** (hosted Claude). Set `CHAT_ENABLED=true`, `CHAT_PROVIDER=anthropic` and
+  `ANTHROPIC_API_KEY` (a Claude Console API key) in `.env`. Questions and the document excerpts the
+  tools return are then sent to Anthropic, so use it only for repositories that may leave the
+  machine.
+
+Outside Docker the settings are `knowledge.chat.enabled`, `knowledge.chat.provider` and
+`knowledge.chat.model` (see [kb-server › Chat](kb-server/README.md#chat)). Like the rest of the
+server it has no authentication, and each question costs model time (or money, with Anthropic), so
+keep it on a trusted network.
+
 **Repositories.** A knowledge repository is a **name** and a **directory**. Every document is
 addressed as `<name>/<path within the directory>`, so citations from different repositories never
 collide, and search can be limited to one repository. A repository whose directory does not exist

@@ -18,7 +18,7 @@ const STATUS_OPTIONS = ['stable', 'draft', 'deprecated'];
 const TRUST_OPTIONS = ['human-reviewed', 'machine-confirmed', 'unverified'];
 
 export default function TreeView({ onSelectDoc, selectedDoc }: TreeViewProps) {
-  const [view, setView] = useState<View>('types');
+  const [view, setView] = useState<View>('folders');
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const { data: documents, isLoading } = useQuery({
     queryKey: ['documents'],
@@ -80,7 +80,7 @@ export default function TreeView({ onSelectDoc, selectedDoc }: TreeViewProps) {
     <div className="p-2 text-sm">
       {/* View toggle */}
       <div role="group" aria-label="Tree view" className="mb-2 flex gap-0.5 rounded-md border border-border bg-bg p-0.5">
-        {(['types', 'folders'] as View[]).map((v) => (
+        {(['folders', 'types'] as View[]).map((v) => (
           <button
             key={v}
             onClick={() => setView(v)}

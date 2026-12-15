@@ -18,7 +18,7 @@ interface SearchBarProps {
 const MODES: { id: SearchMode; label: string; title: string }[] = [
   { id: 'keyword', label: 'Keyword', title: 'Exact words (BM25)' },
   { id: 'semantic', label: 'Semantic', title: 'Similar meaning (embeddings)' },
-  { id: 'hybrid', label: 'Hybrid', title: 'Both, rank-fused' },
+  { id: 'hybrid', label: 'Hybrid', title: 'Both, rank-fused (default)' },
 ];
 
 const field = 'h-8 rounded-md border border-input-border bg-input text-sm text-text placeholder:text-muted hover:border-border-hover focus:border-accent focus:outline-none';

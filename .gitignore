@@ -21,3 +21,8 @@ mlflow.db
 .idea/
 .vscode/
 *.iml
+
+# Spec workflow: which session drives an autopilot ticket is local hook state.
+specs/*/*/.autopilot.json
+# Live progress of a verification: local working state.
+specs/*/*/evidence/progress.json

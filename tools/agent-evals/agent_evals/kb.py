@@ -53,8 +53,8 @@ class KbClient:
 
     def read(self, path: str, anchor: str | None = None) -> str:
         """The text ``readKnowledgeBase`` returns for a path and optional anchor."""
-        # kb-server's tool schema lists every parameter as required, so all four are sent; an empty
-        # anchor reads the whole document.
+        # Only the path is required. All four are sent so that this also works against a kb-server
+        # whose schema still lists them as required; an empty anchor reads the whole document.
         arguments = {"path": path, "anchor": anchor or "", "offset": 0, "limit": 200_000}
         return asyncio.run(self._call_tool("readKnowledgeBase", arguments))
 

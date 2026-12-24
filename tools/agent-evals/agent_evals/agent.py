@@ -99,7 +99,7 @@ def default_fake_agent(kb: KbClient) -> ScriptedAgent:
 
 
 def search_arguments(query: str, **overrides) -> dict:
-    """``searchKnowledgeBase`` arguments; kb-server's schema requires every parameter to be present."""
+    """``searchKnowledgeBase`` arguments; all are sent, as kb-servers before KS-0014 require them."""
     arguments = {"query": query, "topK": 5, "category": "", "status": "", "type": "", "tag": ""}
     arguments.update(overrides)
     return arguments

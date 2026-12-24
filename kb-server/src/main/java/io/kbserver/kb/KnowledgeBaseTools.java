@@ -99,8 +99,17 @@ public class KnowledgeBaseTools {
             and relatedTo (a document path, id or name: search only that document and the documents related \
             to it through typed relations, in both directions; relatedDepth, 1 to 3, widens that to documents \
             further away). An unknown relatedTo gives no results and says so.""")
-    public String searchKnowledgeBase(String query, Integer topK, String category, String status,
-                                      String type, String tag,
+    public String searchKnowledgeBase(String query,
+                                      @ToolParam(required = false, description = "Number of results, 1 to 20 (default 5)")
+                                      Integer topK,
+                                      @ToolParam(required = false, description = "Limit results to one category (top-level folder of a repository)")
+                                      String category,
+                                      @ToolParam(required = false, description = "Limit results to one status: 'draft', 'stable' or 'deprecated' (default: all but deprecated)")
+                                      String status,
+                                      @ToolParam(required = false, description = "Limit results to documents of one type (front matter 'type')")
+                                      String type,
+                                      @ToolParam(required = false, description = "Limit results to documents with this tag")
+                                      String tag,
                                       @ToolParam(required = false, description = "Limit results to one knowledge repository (see getKnowledgeBaseOverview)")
                                       String repository,
                                       @ToolParam(required = false, description = "Search only one document and the documents related to it: a document path, front matter id or name (see getRelatedKnowledge)")
@@ -246,7 +255,13 @@ public class KnowledgeBaseTools {
             section outline, then its outgoing links and the documents that cite it, and, when the \
             document declares or receives typed relations, those relations (see getRelatedKnowledge). \
             Use offset/limit (characters of the body) to paginate very long documents.""")
-    public String readKnowledgeBase(String path, String anchor, Integer offset, Integer limit) {
+    public String readKnowledgeBase(String path,
+                                    @ToolParam(required = false, description = "Read only this section: the anchor from a citation, or the section title (default: the whole document)")
+                                    String anchor,
+                                    @ToolParam(required = false, description = "First character of the body to return, for long documents (default 0)")
+                                    Integer offset,
+                                    @ToolParam(required = false, description = "Maximum number of characters of the body to return (default: up to the end)")
+                                    Integer limit) {
         log.info("[MCP] readKnowledgeBase path={} anchor={} offset={} limit={}", path, anchor, offset, limit);
         if (!StringUtils.hasText(path)) {
             return "Error: path must be provided.";

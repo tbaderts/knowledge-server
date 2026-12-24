@@ -189,7 +189,10 @@ use the `repository` filter for a focused search in one of them. Excerpts are ab
 | `getRelatedKnowledge(entity, relation?, direction?, type?, depth?)` | For "what does this depend on", "which guides cover this": questions that follow a relationship instead of matching text. | The documents related to `entity` (a path, an `id` or a name), grouped by direction and relation name, with path, title, type and status. `depth` (default 1, at most 3) follows the relations further and states the distance. Unresolved targets are listed as such. An unknown entity is a tool error; a name shared by several documents lists the candidates. |
 | `ping` | To check that the client discovered the tools. | `pong` |
 
-MCP clients that cache the tool list need a reconnect to see a newly added tool.
+Parameters marked `?` are optional in the tool schema: leave them out instead of sending placeholder
+values.
+
+MCP clients that cache the tool list need a reconnect to see a new or changed tool.
 
 ### Open Knowledge Format
 

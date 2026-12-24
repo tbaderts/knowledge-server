@@ -86,6 +86,23 @@ class ConceptLinksTest {
     }
 
     @Test
+    void existenceOfOtherFilesAndOfLinksLeadingOutside(@TempDir Path outside) throws IOException {
+        Files.writeString(outside.resolve("secret.md"), "# Secret\n");
+        DocumentRepositoryTest.symlink(kb.resolve("requirements/linked.md"), outside.resolve("secret.md"));
+        Files.writeString(kb.resolve("requirements/data.json"), "{}");
+        Files.writeString(kb.resolve("requirements/FR-010.md"),
+                "# FR-010\n\n[data](data.json) [gone](gone.json) [linked](linked.md)\n");
+        links.invalidate();
+
+        assertThat(links.outgoing(base + "/requirements/FR-010.md"))
+                .extracting(Link::target, Link::exists)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(base + "/requirements/data.json", true),
+                        org.assertj.core.groups.Tuple.tuple(base + "/requirements/gone.json/index.md", false),
+                        org.assertj.core.groups.Tuple.tuple(base + "/requirements/linked.md", false));
+    }
+
+    @Test
     void acceptsPathsWithoutTheBasePrefix() {
         assertThat(links.backlinks("capabilities/capture.md")).hasSize(2);
         assertThat(links.outgoing("unknown.md")).isEmpty();

@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiPredicate;
 import java.util.stream.Stream;
 
 import org.springframework.stereotype.Component;
@@ -93,13 +94,7 @@ public class DocumentRepository {
         List<DocMeta> results = new ArrayList<>();
         for (KnowledgeRepository repo : available()) {
             if (StringUtils.hasText(repository) && !repo.name().equals(repository)) continue;
-            try (Stream<Path> stream = Files.walk(repo.root())) {
-                stream.filter(Files::isRegularFile)
-                        .filter(DocumentFileUtils::isDocFile)
-                        .forEach(p -> results.add(toMeta(repo, p)));
-            } catch (IOException e) {
-                log.warn("Failed to walk {}: {}", repo.root(), e.toString());
-            }
+            documents(repo).forEach(p -> results.add(toMeta(repo, p)));
         }
         results.sort(Comparator.comparing(DocMeta::path));
         return results;
@@ -194,25 +189,38 @@ public class DocumentRepository {
     }
 
     /**
-     * Resolve a path against the available repositories: first as a portable path
+     * Resolve a path to a document in the available repositories: first as a portable path
      * ({@code <repository>/<path>}), then as a path relative to each repository root in
-     * configuration order.
+     * configuration order. Other kinds of files, and symbolic links that lead outside the
+     * repository, are not documents and count as not found.
      *
      * @return the resolved path or {@code null} if not found
      */
     public Path resolveAgainstBases(String relative) {
         log.debug("[Docs] resolveAgainstBases called with relative={}", relative);
+        return resolve(relative, DocumentRepository::document);
+    }
+
+    /**
+     * True if the path, resolved like {@link #resolveAgainstBases}, names a file of any kind inside a
+     * repository. For checking links to images and data files, whose content is not served.
+     */
+    public boolean fileExists(String path) {
+        return resolve(path, DocumentRepository::confined) != null;
+    }
+
+    private Path resolve(String relative, BiPredicate<KnowledgeRepository, Path> accepted) {
         String rel = relative.replace('\\', '/');
         for (KnowledgeRepository repo : available()) {
             if (rel.startsWith(repo.name() + "/")) {
-                Path p = inside(repo, rel.substring(repo.name().length() + 1));
+                Path p = inside(repo, rel.substring(repo.name().length() + 1), accepted);
                 if (p != null) {
                     return p;
                 }
             }
         }
         for (KnowledgeRepository repo : available()) {
-            Path p = inside(repo, rel);
+            Path p = inside(repo, rel, accepted);
             if (p != null) {
                 return p;
             }
@@ -220,10 +228,70 @@ public class DocumentRepository {
         return null;
     }
 
-    /** The regular file at {@code sub} under the repository root, or null (also for paths escaping the root). */
-    private static Path inside(KnowledgeRepository repo, String sub) {
+    /** The accepted file at {@code sub} under the repository root, or null (also for paths escaping the root). */
+    private static Path inside(KnowledgeRepository repo, String sub, BiPredicate<KnowledgeRepository, Path> accepted) {
         Path p = repo.root().resolve(sub).normalize();
-        return p.startsWith(repo.root()) && Files.isRegularFile(p) ? p : null;
+        return p.startsWith(repo.root()) && accepted.test(repo, p) ? p : null;
+    }
+
+    /**
+     * True for a regular file whose real location is inside the repository, whichever symbolic links
+     * lead to it. The root's real path is looked up each time: a repository folder that is a link can
+     * be pointed at a new version while the server runs.
+     */
+    private static boolean confined(KnowledgeRepository repo, Path file) {
+        return realFile(repo, file) != null;
+    }
+
+    /**
+     * True for a confined file with a document's name. The real file's name counts too, or a link
+     * {@code notes.md} would serve the {@code .env} next to it.
+     */
+    private static boolean document(KnowledgeRepository repo, Path file) {
+        if (!Files.isRegularFile(file) || !DocumentFileUtils.isDocFile(file)) {
+            return false;
+        }
+        Path real = realFile(repo, file);
+        if (real != null && !DocumentFileUtils.isDocFile(real)) {
+            log.debug("[Docs] Ignoring {}: it links to a file that is not a document", file);
+            return false;
+        }
+        return real != null;
+    }
+
+    /** The real path of a regular file inside the repository, or null. */
+    private static Path realFile(KnowledgeRepository repo, Path file) {
+        if (!Files.isRegularFile(file)) {
+            return null;
+        }
+        try {
+            Path real = file.toRealPath();
+            if (real.startsWith(repo.root().toRealPath())) {
+                return real;
+            }
+            log.debug("[Docs] Ignoring {}: it leads outside repository '{}'", file, repo.name());
+        } catch (IOException e) {
+            log.debug("[Docs] Ignoring {}: {}", file, e.toString());
+        }
+        return null;
+    }
+
+    /**
+     * The documents of one repository, as paths under its configured root. Walks the root's real path,
+     * because {@link Files#walk} does not enter a start folder that is itself a symbolic link.
+     */
+    private static List<Path> documents(KnowledgeRepository repo) {
+        try {
+            Path realRoot = repo.root().toRealPath();
+            try (Stream<Path> stream = Files.walk(realRoot)) {
+                return stream.map(p -> repo.root().resolve(realRoot.relativize(p)))
+                        .filter(p -> document(repo, p))
+                        .toList();
+            }
+        } catch (IOException e) {
+            log.warn("Failed to walk {}: {}", repo.root(), e.toString());
+            return List.of();
+        }
     }
 
     /**
@@ -245,13 +313,7 @@ public class DocumentRepository {
     public List<Path> findAllDocFiles() {
         List<Path> files = new ArrayList<>();
         for (KnowledgeRepository repo : available()) {
-            try (Stream<Path> stream = Files.walk(repo.root())) {
-                stream.filter(Files::isRegularFile)
-                        .filter(DocumentFileUtils::isDocFile)
-                        .forEach(files::add);
-            } catch (IOException e) {
-                log.warn("Failed to walk {}: {}", repo.root(), e.toString());
-            }
+            files.addAll(documents(repo));
         }
         return files;
     }

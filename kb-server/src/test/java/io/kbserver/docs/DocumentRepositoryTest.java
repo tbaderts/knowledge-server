@@ -282,6 +282,90 @@ class DocumentRepositoryTest {
         }
     }
 
+    /** Only documents inside the repository are served, wherever a symbolic link leads (KS-0015). */
+    @Nested
+    class Confinement {
+
+        @TempDir
+        Path outside;
+
+        @Test
+        void otherFilesAreNotDocuments() throws IOException {
+            Files.writeString(tempDir.resolve(".env"), "TOKEN=x\n");
+            for (String path : List.of(".env", "sub/notes.txt", "image.png")) {
+                assertThat(repo.resolveAgainstBases(path)).as(path).isNull();
+                assertThatThrownBy(() -> repo.readContent(path)).as(path)
+                        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("not found");
+            }
+        }
+
+        @Test
+        void linksLeadingOutsideAreNeitherListedNorRead() throws IOException {
+            Files.writeString(outside.resolve("secret.md"), "# Secret\n");
+            symlink(tempDir.resolve("linked.md"), outside.resolve("secret.md"));
+            symlink(tempDir.resolve("linked"), outside);
+
+            assertThat(repo.resolveAgainstBases("linked.md")).isNull();
+            assertThat(repo.resolveAgainstBases("linked/secret.md")).isNull();
+            assertThat(repo.listAll()).extracting(DocMeta::name).doesNotContain("linked.md", "secret.md").hasSize(4);
+            assertThat(repo.findAllDocFiles()).hasSize(4);
+        }
+
+        @Test
+        void aDocumentNameLinkedToAnotherKindOfFileIsNotADocument() throws IOException {
+            Files.writeString(tempDir.resolve(".env"), "TOKEN=x\n");
+            symlink(tempDir.resolve("notes.md"), tempDir.resolve(".env"));
+
+            assertThat(repo.resolveAgainstBases("notes.md")).isNull();
+            assertThat(repo.listAll()).extracting(DocMeta::name).doesNotContain("notes.md");
+            assertThat(repo.findAllDocFiles()).hasSize(4);
+        }
+
+        @Test
+        void linksInsideTheRepositoryAreServed() throws IOException {
+            symlink(tempDir.resolve("alias.md"), tempDir.resolve("sub/guide.md"));
+
+            assertThat(repo.readContent("alias.md")).contains("Guide content");
+            assertThat(repo.listAll()).extracting(DocMeta::name).contains("alias.md", "guide.md");
+        }
+
+        @Test
+        void aLinkedRepositoryFolderIsServed() throws IOException {
+            Path link = outside.resolve("current");
+            symlink(link, tempDir);
+            DocumentRepository linked = new DocumentRepository(RepositoryProperties.of("docs=" + link), new MarkdownParser());
+
+            assertThat(linked.listAll()).extracting(DocMeta::path)
+                    .containsExactly("docs/index.md", "docs/readme.md", "docs/sub/concept.md", "docs/sub/guide.md");
+            assertThat(linked.readContent("docs/sub/guide.md")).contains("Guide content");
+        }
+
+        @Test
+        void aLinkedRepositoryFolderCanBePointedAtANewVersion() throws IOException {
+            Path next = Files.createDirectories(outside.resolve("next"));
+            Files.writeString(next.resolve("new.md"), "# New version\n");
+            Path link = outside.resolve("current");
+            symlink(link, tempDir);
+            DocumentRepository linked = new DocumentRepository(RepositoryProperties.of("docs=" + link), new MarkdownParser());
+            assertThat(linked.listAll()).hasSize(4);
+
+            Files.delete(link);
+            symlink(link, next);
+
+            assertThat(linked.listAll()).extracting(DocMeta::path).containsExactly("docs/new.md");
+            assertThat(linked.readContent("docs/new.md")).contains("New version");
+        }
+    }
+
+    /** Creates a symbolic link; skips the test where the system does not allow it (Windows without the right). */
+    static void symlink(Path link, Path target) {
+        try {
+            Files.createSymbolicLink(link, target);
+        } catch (IOException | UnsupportedOperationException e) {
+            org.junit.jupiter.api.Assumptions.abort("symbolic links are not available: " + e);
+        }
+    }
+
     /** Named knowledge repositories. */
     @Nested
     class Repositories {

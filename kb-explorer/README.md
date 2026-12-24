@@ -64,7 +64,8 @@ src/
   opened document.
 - **Documents.** Markdown with GitHub-flavoured tables, syntax-highlighted code and Mermaid
   diagrams; an OKF header (type, status, trust, staleness, tags, sources); a table of contents;
-  outgoing links and "cited by". Links between documents open in the explorer.
+  outgoing links and "cited by". Links between documents open in the explorer; links to other files,
+  such as images or JSON, are shown as plain text.
 - **Relations.** The typed relations a document declares in its front matter, grouped by relation
   name, and the relations other documents declare to it ("Related from"), each opening its
   document. A target that matches no document is struck through. The header shows the document's

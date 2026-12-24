@@ -15,6 +15,11 @@ export type Source =
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
+/** Whether a path names a document. The server returns no other files, such as images or JSON. */
+export function isDocumentPath(path: string): boolean {
+  return /\.(md|markdown)$/i.test(path);
+}
+
 /**
  * Resolves `href` found in the document at `currentPath` (a portable path such as
  * `sample/capabilities/loan-checkout.md`). Returns null for links that do not stay in
@@ -56,7 +61,7 @@ export function resolveDocLink(currentPath: string, href: string): DocLink | nul
   const last = resolved[resolved.length - 1];
   if (target.endsWith('/') || !/\.[a-z0-9]+$/i.test(last)) {
     path = `${path}/index.md`;
-  } else if (!/\.(md|markdown)$/i.test(last)) {
+  } else if (!isDocumentPath(last)) {
     return null;
   }
   return anchor ? { kind: 'doc', path, anchor } : { kind: 'doc', path };

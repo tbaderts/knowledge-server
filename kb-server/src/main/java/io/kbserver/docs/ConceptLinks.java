@@ -167,9 +167,9 @@ public class ConceptLinks {
         return new Link(portable, false);
     }
 
-    /** True if the path names an existing file inside a configured base directory. */
+    /** True if the path names an existing file of any kind inside a configured repository. */
     private boolean exists(String portablePath) {
-        return documentRepository.resolveAgainstBases(portablePath) != null;
+        return documentRepository.fileExists(portablePath);
     }
 
     /** Accepts paths with or without the base-directory prefix. */

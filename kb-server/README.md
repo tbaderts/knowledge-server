@@ -67,6 +67,18 @@ never collide, and every search hit says where it came from. A repository whose 
 exist is reported as unavailable, and the others are still served. Paths from requests are resolved
 inside a configured repository only.
 
+Only documents are served, that is, files ending in `.md` or `.markdown`. Any other file in the
+folder, such as `.env`, `.git/config` or a JSON file, is answered like a missing document. A document
+may still link to an image or a data file: the link counts as valid, but the server does not return
+the file's content.
+
+A symbolic link to a document inside the same repository is served, and the repository folder may be
+a link itself. A link that leads outside is ignored, so its target is not listed, indexed or read. A
+linked folder is never searched for documents; those behind a folder link that stays inside the
+repository can still be read by path. Log level `DEBUG` for `io.kbserver.docs` names each linked file
+that is ignored. Hard links cannot be told apart from ordinary files, so do not hard-link private
+files into a repository.
+
 ### How an agent uses it
 
 Coding agents search iteratively. They run the loop they use on source code (glob, grep, read),

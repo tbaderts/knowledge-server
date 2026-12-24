@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { kbApi } from '../services/api';
 import type { DocMeta } from '../types';
+import { isDocumentPath } from '../okf/links';
 import { displayTitle } from '../okf/sidebar';
 
 interface LinksPanelProps {
@@ -26,7 +27,7 @@ export default function LinksPanel({ documentPath, onSelectDoc }: LinksPanelProp
 
   const item = (path: string, exists = true) => (
     <li key={path}>
-      {exists ? (
+      {exists && isDocumentPath(path) ? (
         <button
           onClick={() => onSelectDoc(path)}
           title={path}
@@ -34,6 +35,10 @@ export default function LinksPanel({ documentPath, onSelectDoc }: LinksPanelProp
         >
           {label(path)}
         </button>
+      ) : exists ? (
+        <span title={path} className="block truncate px-1 py-0.5 text-muted">
+          {label(path)}
+        </span>
       ) : (
         <span title={`${path} does not exist`} className="block truncate px-1 py-0.5 text-muted line-through">
           {label(path)}

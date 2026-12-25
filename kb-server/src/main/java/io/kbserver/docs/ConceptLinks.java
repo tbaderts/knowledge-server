@@ -1,18 +1,19 @@
 package io.kbserver.docs;
 
-import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -26,6 +27,9 @@ import lombok.extern.slf4j.Slf4j;
  * are kept and marked, never an error (consumers must tolerate broken links). The same rules are
  * enforced by {@code tools/okf-check}.
  *
+ * <p>Malformed targets such as {@code 100%.md} are kept and marked too, with their text as written.
+ * They are broken even if a file with that name exists: the correct link is {@code 100%25.md}.
+ *
  * <p>The graph is built on first use and cached until {@link #invalidate()}, which the index
  * rebuild calls; the knowledge base only changes between restarts.
  */
@@ -33,14 +37,20 @@ import lombok.extern.slf4j.Slf4j;
 @Component
 public class ConceptLinks {
 
-    /** A resolved link: portable target path and whether that file exists. */
+    /** A resolved link: portable target path (a malformed target as written) and whether that file exists. */
     public record Link(String target, boolean exists) {}
+
+    /** A link while the graph is built. A malformed one has no path: its target is not a document's. */
+    private record Resolved(Link link, boolean malformed) {}
 
     private record Graph(Map<String, List<Link>> outgoing, Map<String, List<String>> backlinks) {}
 
     private static final Pattern LINK = Pattern.compile("\\[[^\\]]*\\]\\(\\s*<?([^)\\s>]+)>?(?:\\s+\"[^\"]*\")?\\s*\\)");
     private static final Pattern SCHEME = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]*:");
     private static final Pattern INLINE_CODE = Pattern.compile("`[^`]*`");
+
+    /** What bytes that are not valid UTF-8 decode to. */
+    private static final char REPLACEMENT = '\uFFFD';
 
     private final DocumentRepository documentRepository;
     private volatile Graph graph;
@@ -85,32 +95,39 @@ public class ConceptLinks {
         Map<String, TreeSet<String>> backlinks = new TreeMap<>();
         for (Path file : documentRepository.findAllDocFiles()) {
             String path = documentRepository.relativize(file);
-            String body;
+            Set<Resolved> links;
             try {
-                body = documentRepository.readBody(path);
+                links = linksOf(path);
             } catch (RuntimeException e) {
-                log.debug("[Links] Cannot read {}: {}", path, e.getMessage());
+                log.warn("[Links] Leaving {} out of the link graph: its links cannot be worked out", path, e);
                 continue;
             }
-            Map<String, Link> links = new LinkedHashMap<>();
-            for (String target : linkTargets(body)) {
-                Link link = resolve(path, target);
-                if (link != null && !link.target().equals(path)) {
-                    links.putIfAbsent(link.target(), link);
-                }
-            }
-            outgoing.put(path, List.copyOf(links.values()));
+            outgoing.put(path, links.stream().map(Resolved::link).toList());
             if (DocumentFileUtils.isReserved(file)) {
                 continue; // index.md / log.md navigate; they do not cite
             }
-            for (Link link : links.values()) {
-                backlinks.computeIfAbsent(link.target(), t -> new TreeSet<>()).add(path);
+            for (Resolved resolved : links) {
+                if (!resolved.malformed()) {
+                    backlinks.computeIfAbsent(resolved.link().target(), t -> new TreeSet<>()).add(path);
+                }
             }
         }
         Map<String, List<String>> back = new TreeMap<>();
         backlinks.forEach((target, sources) -> back.put(target, List.copyOf(sources)));
         log.info("[Links] Link graph built: {} documents, {} linked targets", outgoing.size(), back.size());
         return new Graph(outgoing, back);
+    }
+
+    /** The links of one document, in order of appearance, without duplicates and links to itself. */
+    private Set<Resolved> linksOf(String path) {
+        Set<Resolved> links = new LinkedHashSet<>();
+        for (String target : linkTargets(documentRepository.readBody(path))) {
+            Resolved resolved = resolve(path, target);
+            if (resolved != null && (resolved.malformed() || !resolved.link().target().equals(path))) {
+                links.add(resolved);
+            }
+        }
+        return links;
     }
 
     /** Markdown link targets outside fenced code blocks and inline code spans. */
@@ -139,32 +156,59 @@ public class ConceptLinks {
      *
      * <p>Like {@code tools/okf-check}: any existing file is a valid target, a folder resolves to its
      * {@code index.md}, and a link that leaves the bundle is broken (kept with its normalised path).
+     * A target that is not a possible path is broken too, and kept as written.
      */
-    private Link resolve(String fromPath, String target) {
+    private Resolved resolve(String fromPath, String target) {
         if (SCHEME.matcher(target).find() || target.startsWith("#")) {
             return null;
         }
-        String path = target.replaceAll("[#?].*$", "");
-        path = URLDecoder.decode(path, StandardCharsets.UTF_8);
-        if (path.isEmpty()) {
-            return null;
-        }
         String base = fromPath.contains("/") ? fromPath.substring(0, fromPath.indexOf('/')) : "";
-        Path resolved = path.startsWith("/")
-                ? Path.of(base, path.substring(1))
-                : Path.of(fromPath).getParent().resolve(path);
+        String path;
+        Path resolved;
+        try {
+            path = decode(target.replaceAll("[#?].*$", ""));
+            if (path.isEmpty()) {
+                return null;
+            }
+            resolved = path.startsWith("/")
+                    ? Path.of(base, path.substring(1))
+                    : Path.of(fromPath).getParent().resolve(path);
+        } catch (IllegalArgumentException e) { // includes InvalidPathException
+            log.debug("[Links] Malformed link target '{}' in {}: {}", target, fromPath, e.getMessage());
+            return new Resolved(new Link(target, false), true);
+        }
         String portable = resolved.normalize().toString().replace('\\', '/');
         if (!portable.startsWith(base + "/")) {
-            return new Link(portable, false);
+            return found(portable, false);
         }
         if (!path.endsWith("/") && exists(portable)) {
-            return new Link(portable, true);
+            return found(portable, true);
         }
         if (path.endsWith("/") || !portable.endsWith(".md")) {
             String index = portable + "/index.md";
-            return new Link(index, exists(index));
+            return found(index, exists(index));
         }
-        return new Link(portable, false);
+        return found(portable, false);
+    }
+
+    private static Resolved found(String path, boolean exists) {
+        return new Resolved(new Link(path, exists), false);
+    }
+
+    /**
+     * Decodes the percent escapes of a link target; a {@code +} is a plus sign.
+     *
+     * <p>Invalid UTF-8 is recognised by the replacement character in the result, so an escaped
+     * U+FFFD ({@code %EF%BF%BD}) counts as invalid too. No sensible file name contains it.
+     *
+     * @throws IllegalArgumentException if an escape is malformed or does not decode to text
+     */
+    private static String decode(String path) {
+        String decoded = StringUtils.uriDecode(path, StandardCharsets.UTF_8);
+        if (decoded.indexOf(REPLACEMENT) >= 0 && path.indexOf(REPLACEMENT) < 0) {
+            throw new IllegalArgumentException("Escapes are not valid UTF-8: " + path);
+        }
+        return decoded;
     }
 
     /** True if the path names an existing file of any kind inside a configured repository. */

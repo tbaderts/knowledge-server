@@ -72,6 +72,11 @@ folder, such as `.env`, `.git/config` or a JSON file, is answered like a missing
 may still link to an image or a data file: the link counts as valid, but the server does not return
 the file's content.
 
+A link to a missing file is marked as broken and never stops a read. The same goes for a link whose
+percent escapes are malformed, such as `100%.md`: it is listed with its text as written (the correct
+link is `100%25.md`). If the links of a document cannot be worked out at all, it is shown without
+them and is not named as citing other documents, and a `WARN` line in the log names it.
+
 A symbolic link to a document inside the same repository is served, and the repository folder may be
 a link itself. A link that leads outside is ignored, so its target is not listed, indexed or read. A
 linked folder is never searched for documents; those behind a folder link that stays inside the

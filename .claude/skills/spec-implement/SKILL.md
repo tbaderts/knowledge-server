@@ -22,7 +22,9 @@ argument-hint: "<ticket id>"
      live, how generated code is rebuilt, how migrations are added). Never edit generated code.
    - Keep to the patterns `specs/project.md` and the design name for this kind of change.
 3. **Verify.** Run the task's `verify:` command. Only when it passes, tick it: `- [ ]` → `- [x]`
-   in `tasks.md`.
+   in `tasks.md`. Tick it right then, in a call of its own, before you start the next task: the
+   requester follows the boxes live. Tick several together only when one check proved them all. The
+   hook refuses a line that ticks a box and runs `spec advance`.
 4. **Refactor** if needed, re-run the task's verify, then move on.
 5. If `git.commitPerTask` is true in `specs/config.json`, commit with the message
    `<id> T-n: <summary>`. Otherwise leave committing to the user.
@@ -55,4 +57,9 @@ node specs/tools/spec.mjs advance <id>
 ```
 
 This gate re-runs the policy check on your whole diff. Fix any `ERROR`; treat `WARN`s as review
-items for the verify stage. Then continue with `spec-verify`.
+items for the verify stage. Then continue with `spec-verify`, which reviews the diff first and only
+then runs the full `spec verify`. Do not run it here.
+
+A plan written before that order ends with the task `Run spec verify`. Rewrite that task to
+`Run the policy check` with verify `node specs/tools/spec.mjs check` exits 0, and record it under
+Notes.

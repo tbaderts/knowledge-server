@@ -5,6 +5,7 @@
 // is installed into other repositories with `spec install` (SPEC-0086).
 // See specs/README.md for the process. Run `node specs/tools/spec.mjs help` for usage.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
@@ -38,15 +39,17 @@ const PROPOSAL_SECTIONS = ['Why', 'What Changes', 'Scope', 'Acceptance Criteria'
 const DESIGN_SECTIONS = ['Context', 'Approach', 'Contract Changes', 'Data & Persistence', 'Events & Messaging',
   'Domain, State & Orchestration', 'Alternatives & Decisions', 'Risks & Mitigations', 'Test Strategy',
   'Policy Compliance', 'Knowledge Base Updates'];
-const VERIFY_SECTIONS = ['Acceptance Criteria Results', 'Goal Assessment', 'Policy Review', 'Independent Review',
+const VERIFY_SECTIONS = ['Acceptance Criteria Results', 'Goal Assessment', 'Policy Review', 'Reviews',
   'Automated Evidence', 'Verdict'];
+// The reviews that run on the finished diff before the full verify run (SPEC-0156).
+const REVIEWS = ['code-review', 'security-review', 'acceptance-review'];
 
 const NEXT = {
   proposal: 'Fill proposal.md (skill: spec-propose), then `spec advance`.',
   design: 'Fill design.md (skill: spec-design), then `spec advance`.',
   plan: 'Fill tasks.md (skill: spec-plan), then `spec advance`.',
   implement: 'Work through tasks.md (skill: spec-implement), then `spec advance`.',
-  verify: 'Run `spec verify`, complete verification.md (skill: spec-verify), then `spec advance`.',
+  verify: 'Review the diff, run `spec verify`, complete verification.md (skill: spec-verify), then `spec advance`.',
   done: 'Archive with `spec archive` (skill: spec-archive).',
   blocked: 'Blocked. A human resolves the reason and runs `spec unblock`.',
   withdrawn: 'Withdrawn; nothing further to do.',
@@ -182,7 +185,8 @@ function tableRows(text, keyRe) {
   return (text || '').split(/\r?\n/)
     .map(l => l.trim())
     .filter(l => l.startsWith('|'))
-    .map(l => l.replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim()))
+    // `\|` is Markdown's escape for a pipe inside a cell.
+    .map(l => l.replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map(c => c.replaceAll('\\|', '|').trim()))
     .filter(cells => keyRe.test(clean(cells[0])));
 }
 
@@ -285,8 +289,14 @@ const shortSession = id => id.slice(0, 8);
 // Live progress of a verification (SPEC-0154): evidence/progress.json, local and written only by the
 // engine. `spec verify` writes its plan and position when they change; readers derive the elapsed
 // time from the start times, and whether the run is alive from its process id.
-const VERIFY_STEPS = ['evidence', 'trace', 'policy', 'review', 'write-up'];   // 'evidence' is the run itself
-const STEP_LABELS = { trace: 'acceptance criteria', policy: 'policy review', review: 'independent review', 'write-up': 'write-up' };
+const VERIFY_STEPS = [...REVIEWS, 'evidence', 'trace', 'policy', 'write-up'];   // 'evidence' is the run itself
+const RUN_INDEX = VERIFY_STEPS.indexOf('evidence') + 1;
+const STEP_LABELS = {
+  'code-review': 'code review', 'security-review': 'security review', 'acceptance-review': 'acceptance review',
+  trace: 'acceptance criteria', policy: 'policy review', 'write-up': 'write-up',
+};
+/** `review` is the acceptance review's name from before SPEC-0156: old skill texts and progress files use it. */
+const stepName = s => (s === 'review' ? 'acceptance-review' : s);
 /** One of the agent's verify steps; own keys only, so `constructor` or `__proto__` is not a step. */
 const isAgentStep = s => typeof s === 'string' && Object.hasOwn(STEP_LABELS, s);
 const progressFile = t => path.join(t.dir, 'evidence', 'progress.json');
@@ -315,20 +325,63 @@ function median(xs) {
   const s = [...xs].sort((a, b) => a - b), mid = Math.floor(s.length / 2);
   return s.length % 2 ? s[mid] : Math.round((s[mid - 1] + s[mid]) / 2);
 }
-/** Median seconds of the newest successful runs of each module command, from the tickets' last-run.json files. */
-function expectedDurations() {
+/** A folder that every checkout of this repository shares and git does not see. */
+function sharedDir(name) {
+  const common = (git(['rev-parse', '--git-common-dir'], { allowFail: true }) || '').trim();
+  return common ? path.join(path.resolve(ROOT, common), name) : path.join(os.tmpdir(), `${name}-${sha(ROOT)}`);
+}
+// How long each verify command took (SPEC-0164): a folder per command, a file per execution, so that two
+// runs never write the same file. The names sort by end time.
+const HISTORY_KEEP = 50;
+const HISTORY_USED = 5;
+const historyDir = (module, command) => path.join(sharedDir('spec-verify-durations'), sha(`${module}\0${command}`));
+const historyFiles = dir => fs.readdirSync(dir).filter(f => f.endsWith('.json')).sort().reverse();   // newest first
+/** Best effort, like the progress: the history must never fail a verification. */
+function recordDuration({ module, command, seconds, exitCode }) {
+  try {
+    const dir = historyDir(module, command), at = new Date();
+    fs.mkdirSync(dir, { recursive: true });
+    const name = `${at.getTime()}-${process.pid}-${crypto.randomBytes(4).toString('hex')}.json`;
+    fs.writeFileSync(path.join(dir, name), JSON.stringify({ module, command, seconds, exitCode, endedAt: at.toISOString() }) + '\n');
+    for (const f of historyFiles(dir).slice(HISTORY_KEEP)) fs.rmSync(path.join(dir, f), { recursive: true, force: true });
+  } catch { /* no estimate from this run */ }
+}
+/** Did this recorded execution pass, with a time that can be used? */
+const isSample = c => c && typeof c === 'object' && c.exitCode === 0 && Number.isFinite(c.seconds) && c.seconds >= 0;
+/** Seconds of the latest successful executions of a command, newest first. */
+function latestDurations(module, command) {
+  const found = [];
+  try {
+    const dir = historyDir(module, command);
+    for (const f of historyFiles(dir)) {
+      const e = readJsonSafe(path.join(dir, f));
+      if (isSample(e) && found.push(e.seconds) === HISTORY_USED) break;
+    }
+  } catch { /* no history */ }
+  return found;
+}
+/** The same from the tickets' last-run.json files, for a command without history. A reused entry repeats an earlier run. */
+function ticketDurations() {
   const runs = ticketDirs(true).map(d => readJsonSafe(path.join(d, 'evidence', 'last-run.json'))).filter(r => r && Array.isArray(r.commands))
     .sort((a, b) => String(b.ranAt).localeCompare(String(a.ranAt)));
   const samples = new Map();   // "module\0command" → seconds, newest first
   for (const run of runs) {
     for (const c of run.commands) {
-      if (!c || typeof c !== 'object' || c.exitCode !== 0 || !Number.isFinite(c.seconds)) continue;
+      if (!isSample(c) || c.reused === true) continue;
       const key = `${c.module}\0${c.command}`;
       if (!samples.has(key)) samples.set(key, []);
       if (samples.get(key).length < 20) samples.get(key).push(c.seconds);
     }
   }
-  return (module, command) => median(samples.get(`${module}\0${command}`));
+  return (module, command) => samples.get(`${module}\0${command}`);
+}
+/** How long a command is expected to take: the median of its latest successful executions, or null. */
+function expectedDurations() {
+  let fromTickets;
+  return (module, command) => {
+    const latest = latestDurations(module, command);
+    return median(latest.length ? latest : (fromTickets ??= ticketDurations())(module, command));
+  };
 }
 function fmtDuration(s) {
   if (!Number.isFinite(s)) return '?';
@@ -342,9 +395,10 @@ function verifyProgress(t) {
   if (!p) return null;
   const nowMs = Date.now();
   const since = iso => (iso && Number.isFinite(Date.parse(iso)) ? Math.max(0, Math.round((nowMs - Date.parse(iso)) / 1000)) : null);
-  let state = ['running', 'passed', 'failed'].includes(p.state) ? p.state : 'none';
-  if (state === 'running' && !alive(p.pid)) state = 'interrupted';
-  const inRun = state === 'running' || state === 'interrupted';
+  let state = ['queued', 'running', 'passed', 'failed'].includes(p.state) ? p.state : 'none';
+  const inQueue = state === 'queued';   // also when the waiting run was interrupted
+  if (['queued', 'running'].includes(state) && !alive(p.pid)) state = 'interrupted';
+  const inRun = !inQueue && ['running', 'interrupted'].includes(state);
   const commands = (Array.isArray(p.commands) ? p.commands : []).map(c => ({
     index: c.index, module: c.module, command: c.command, log: c.log,
     expectedSeconds: c.expectedSeconds ?? null, exitCode: c.exitCode ?? null, seconds: c.seconds ?? null, startedAt: c.startedAt ?? null,
@@ -357,15 +411,17 @@ function verifyProgress(t) {
     index: c.index, total: commands.length, module: c.module, command: c.command, startedAt: c.startedAt,
     elapsedSeconds: state === 'running' ? since(c.startedAt) : null, expectedSeconds: c.expectedSeconds, log: c.log,
   });
-  const agent = !inRun && t.meta.status === 'verify' && isAgentStep(p.agentStep?.step) ? p.agentStep : null;
-  const step = inRun ? (p.phase === 'commands' ? 'commands' : 'policy-check') : agent ? agent.step : null;
+  const agent = !inRun && !inQueue && t.meta.status === 'verify' && isAgentStep(stepName(p.agentStep?.step)) ? p.agentStep : null;
+  const step = inRun ? (p.phase === 'commands' ? 'commands' : 'policy-check') : agent ? stepName(agent.step) : null;
   const stepStartedAt = inRun ? p.startedAt ?? null : agent ? agent.startedAt ?? null : null;
   return {
     state,
     startedAt: p.startedAt ?? null,
     endedAt: p.endedAt ?? null,
+    queue: inQueue ? { behind: asText(p.queue?.behind), module: asText(p.queue?.module) } : null,
+    waitedSeconds: state === 'queued' ? since(p.queuedAt) : null,
     step,
-    stepIndex: step ? (inRun ? 1 : VERIFY_STEPS.indexOf(step) + 1) : null,
+    stepIndex: step ? (inRun ? RUN_INDEX : VERIFY_STEPS.indexOf(step) + 1) : null,
     stepTotal: step ? VERIFY_STEPS.length : null,
     stepStartedAt,
     stepElapsedSeconds: step ? since(stepStartedAt) : null,
@@ -385,6 +441,10 @@ function verifyLine(v) {
   // "commands 1 and 3 of 6", "commands 1, 2 and 3 of 6"
   const several = cs => `commands ${cs.length > 2 ? `${cs.slice(0, -1).map(c => c.index).join(', ')} and ${cs.at(-1).index}` : cs.map(c => c.index).join(' and ')} of ${cs[0].total}: `;
   const estimate = c => (c.expectedSeconds == null ? ', no earlier run to estimate from' : ` of about ${fmtDuration(c.expectedSeconds)}`);
+  if (v.queue) {
+    const behind = `queued behind ${v.queue.behind} (${v.queue.module})`;
+    return v.state === 'interrupted' ? `interrupted while ${behind}; the run's process is gone` : `${behind}, ${fmtDuration(v.waitedSeconds)}`;
+  }
   if (v.state === 'interrupted') {
     if (running.length > 1) {
       return `interrupted at ${several(running)}${running.map(c => `[${c.module}] ${c.command}, started ${utc(c.startedAt)}`).join('; ')}; the run's process is gone`;
@@ -392,13 +452,13 @@ function verifyLine(v) {
     return `interrupted at ${running[0] ? `${what(running[0])}, started ${utc(running[0].startedAt)}` : `the policy check, started ${utc(v.startedAt)}`}; the run's process is gone`;
   }
   if (v.state === 'running') {
-    if (!running.length) return `running, step 1 of ${v.stepTotal} — policy check, ${fmtDuration(v.stepElapsedSeconds)}`;
+    if (!running.length) return `running, step ${v.stepIndex} of ${v.stepTotal} — policy check, ${fmtDuration(v.stepElapsedSeconds)}`;
     if (running.length > 1) {
-      return `running, step 1 of ${v.stepTotal} — ${several(running)}`
+      return `running, step ${v.stepIndex} of ${v.stepTotal} — ${several(running)}`
         + running.map(c => `[${c.module}] ${c.command}, ${fmtDuration(c.elapsedSeconds)}${estimate(c)} (${c.log})`).join('; ');
     }
     const c = running[0];
-    return `running, step 1 of ${v.stepTotal} — ${what(c)}, ${fmtDuration(c.elapsedSeconds)}${estimate(c)} (${c.log})`;
+    return `running, step ${v.stepIndex} of ${v.stepTotal} — ${what(c)}, ${fmtDuration(c.elapsedSeconds)}${estimate(c)} (${c.log})`;
   }
   if (!v.step) return '';
   return `step ${v.stepIndex} of ${v.stepTotal} — ${STEP_LABELS[v.step]}${v.note ? `: ${v.note}` : ''}, ${fmtDuration(v.stepElapsedSeconds)}`
@@ -577,13 +637,70 @@ function checkDoc(r, t, stage, required) {
   const md = doc(t, stage);
   if (md == null) { r.errors.push(`${DOCS[stage]} is missing`); return null; }
   const ph = placeholderLines(md);
-  if (ph.length) r.errors.push(`${DOCS[stage]}: template placeholders left on line(s) ${ph.slice(0, 8).join(', ')}${ph.length > 8 ? ', …' : ''}`);
+  if (ph.length) {
+    const inSections = [...sections(md)].filter(([, text]) => PLACEHOLDER.test(text)).map(([name]) => `## ${name}`);
+    r.errors.push(`${DOCS[stage]}: template placeholders left on line(s) ${ph.slice(0, 8).join(', ')}${ph.length > 8 ? ', …' : ''}`
+      + (inSections.length ? ` (${inSections.join(', ')})` : ''));
+  }
   for (const name of required) {
     const s = section(md, name);
     if (s == null) r.errors.push(`${DOCS[stage]}: section "## ${name}" is missing`);
     else if (!stripComments(s).trim()) r.errors.push(`${DOCS[stage]}: section "## ${name}" is empty`);
   }
   return md;
+}
+
+/**
+ * Why the diff needs a security review: it touches a path of `reviews.securityPaths` (config.json), or it
+ * cannot be read. Null when it needs none. Both names of a moved file count.
+ */
+function securityReviewReason(base = CONFIG.baseBranch) {
+  const globs = CONFIG.reviews?.securityPaths ?? [];
+  if (!globs.length) return null;
+  const mb = (git(['merge-base', base, 'HEAD'], { allowFail: true }) || '').trim();
+  if (!mb) return `the changes since "${base}" cannot be read`;
+  const touched = changedFiles(mb).flatMap(f => [f.path, f.from]).find(p => p && matchAny(globs, p));
+  return touched ? `${touched} is security-relevant` : null;
+}
+
+/** The record of the reviews in verification.md (SPEC-0156). It checks what is written, not that a review ran. */
+function checkReviews(r, body, { base, recheck }) {
+  const text = section(body, 'Reviews');
+  if (!text?.trim()) return;   // checkDoc has reported it
+  const error = msg => r.errors.push(`verification.md: ${msg}`);
+  // Every table row that is not a header, a separator or a review counts as a finding, so that one with a
+  // mistyped id is refused instead of ignored.
+  const table = tableRows(text, /^(?!(review|finding|:?-+:?)$)/i).filter(c => c.some(clean));
+  const isReview = c => REVIEWS.includes(clean(c[0]));
+  const findings = table.filter(c => !isReview(c))
+    .map(c => ({ id: clean(c[0]), source: clean(c[1]), resolution: clean(c[3]).toLowerCase(), notes: clean(c[4]) }));
+  // A finding written as a bullet or a heading, or in a second section, would otherwise go unseen.
+  if ((body.match(/^##\s+Reviews\b/gim) ?? []).length > 1) error('more than one "## Reviews" section; record every round in one');
+  unique(text.match(/\bF-\d+\b/g) ?? []).filter(id => !findings.some(f => f.id === id)).forEach(id => error(`${id} is mentioned but has no row in the findings table`));
+  dupes(findings.map(f => f.id).filter(id => /^F-\d+$/.test(id))).forEach(id => error(`${id} is listed more than once`));
+  for (const f of findings) {
+    if (!/^F-\d+$/.test(f.id)) { error(`finding "${f.id}" needs an id of the form F-1`); continue; }
+    if (!REVIEWS.includes(f.source)) error(`${f.id} has no valid source (${REVIEWS.join(', ')})`);
+    if (!['fixed', 'rejected'].includes(f.resolution)) error(`${f.id} has no resolution (fixed or rejected)`);
+    else if (f.resolution === 'rejected' && !/[\p{L}\p{N}]/u.test(f.notes)) error(`${f.id} is rejected without a reason`);
+  }
+  for (const name of REVIEWS) {
+    const [row, ...more] = table.filter(c => clean(c[0]) === name);
+    if (more.length) { error(`${name} has more than one row`); continue; }
+    const ran = row && /^yes(\s*\(.+\))?$/i.test(clean(row[1]));
+    const reason = name === 'security-review' && !ran && !recheck ? securityReviewReason(base) : null;
+    if (reason) { error(`security-review is required: ${reason}`); continue; }
+    if (!row) { error(`Reviews has no row for ${name}`); continue; }
+    if (name !== 'security-review') {
+      if (!ran) error(`${name} did not run (Ran must be yes, or yes with a remark in brackets)`);
+    } else if (!ran) {
+      if (!/^n\/a\b.*[\p{L}\p{N}]/iu.test(clean(row[1]))) error('security-review must be yes or n/a with a reason');
+    }
+    const listed = findings.filter(f => f.source === name && /^F-\d+$/.test(f.id)).length;
+    const stated = clean(row[2]);
+    if (!/^\d+$/.test(stated)) error(`${name} states no number of findings`);
+    else if (Number(stated) !== listed) error(`${name} states ${stated} finding(s) but ${listed} are listed`);
+  }
 }
 
 function dupes(xs) { return unique(xs.filter((x, i) => xs.indexOf(x) !== i)); }
@@ -653,15 +770,19 @@ const GATES = {
     if (!tasks.length) r.errors.push('tasks.md has no tasks');
     tasks.filter(x => !x.done).forEach(x => r.errors.push(`tasks.md: ${x.id} is not done`));
     if (opts.skipPolicy) return;
-    const pc = policyCheck({});
+    const pc = policyCheck({ base: opts.base });
     pc.errors.forEach(e => r.errors.push(`policy ${e}`));
     pc.warnings.forEach(w => r.warnings.push(`policy ${w}`));
   },
 
   verify(t, r, opts) {
-    const md = checkDoc(r, t, 'verify', VERIFY_SECTIONS);
+    // A ticket that passed this gate before SPEC-0156 has `## Independent Review`; `spec ci` still accepts it.
+    const written = doc(t, 'verify') ?? '';
+    const oldForm = opts.recheck && section(written, 'Reviews') == null && section(written, 'Independent Review') != null;
+    const md = checkDoc(r, t, 'verify', oldForm ? VERIFY_SECTIONS.map(s => (s === 'Reviews' ? 'Independent Review' : s)) : VERIFY_SECTIONS);
     if (!md) return;
     const body = stripComments(md);
+    if (!oldForm) checkReviews(r, body, opts);
     const acRows = new Map(tableRows(section(body, 'Acceptance Criteria Results'), /AC-\d+/)
       .map(c => [clean(c[0]).match(/AC-\d+/)[0], c]));
     for (const id of acceptanceCriteria(t)) {
@@ -726,7 +847,7 @@ function changedFiles(base) {
   for (const l of nonEmptyLines(git(['-c', 'core.quotepath=off', 'diff', '--name-status', '-M', base]))) {
     const parts = l.split('\t');
     const p = parts[parts.length - 1];
-    out.set(p, { path: p, status: parts[0][0] });
+    out.set(p, { path: p, status: parts[0][0], ...(parts.length > 2 && { from: parts[1] }) });
   }
   for (const p of nonEmptyLines(git(['-c', 'core.quotepath=off', 'ls-files', '--others', '--exclude-standard']))) {
     out.set(p, { path: p, status: '?' });
@@ -897,6 +1018,219 @@ function cmdList(opts) {
   rows.forEach(r => console.log(r.map((c, i) => (i < 4 ? c.padEnd(w[i]) : c)).join('  ')));
 }
 
+// ---------------------------------------------------------------------------------------------
+// Process metrics (SPEC-0160): `spec stats` reads the ticket logs and evidence files, and writes nothing.
+
+// The pattern that matches earliest in the reason names the class; without one it is `other`.
+const BLOCK_CLASSES = [
+  ['review', /\breview\b/i],
+  ['session', /\bsession\b|\bhook (denies|blocks)\b|quiet window/i],
+  ['environment', /\b(disk|free space|docker|port|testcontainers|network)\b/i],
+  ['decision', /\bdecision|\bplease\b/i],
+];
+const PEOPLE = /\b(requester|maintainer|human)\b/i;   // a decision only when no class matches: "ready for human review"
+const REVIEW_REOPEN = /\breview|spec-reviewer/i;
+const REOPEN_CAUSES = ['review', 'failed-verify', 'requested-changes', 'other'];
+// What `logTo` writes, by message. `clock`: the line starts or stops a clock, so it needs a time.
+const LOG_LINES = [
+  ['gate', /^(\w+) gate passed; awaiting human approval/, 'clock'],
+  ['approved', /^(\w+) approved by /, 'clock'],
+  ['changes', /^changes requested on (\w+) by /, 'clock'],
+  ['unblocked', /^unblocked → (\w+)$/, 'clock'],   // before `moved`, which it matches too
+  ['moved', new RegExp(`^(${STAGES.join('|')}) → (${STAGES.join('|')})$`), 'clock'],
+  ['reopened', /^reopened at (\w+): (.*)$/, 'clock'],
+  ['blocked', /^blocked: (.*)$/, 'clock'],
+  ['withdrawn', /^withdrawn: /, 'clock'],
+  ['verify', /^verify run: (pass|fail)$/],
+  ['stalled', /^autopilot switched off: no progress .* at stage (\w+)$/],
+];
+const WORK_STAGES = STAGES.filter(s => s !== 'done');
+const zeros = keys => Object.fromEntries(keys.map(k => [k, 0]));
+const sumOf = o => Object.values(o).reduce((a, b) => a + b, 0);
+
+/** The lines of a ticket's log: `at` in minutes (UTC) or null, `kind` (`note` for any other line) and what its pattern captured. */
+function parseLog(body) {
+  // To the end of the file: the reason of a block or a reopen can have line breaks, also with a heading or a list.
+  const entries = [];
+  for (const line of (body.split(/^## Log[ \t]*$/m).slice(1).join('\n')).split(/\r?\n/)) {
+    const m = line.match(/^- (\d{4}-\d\d-\d\d)(?: (\d\d:\d\d))?(?: —)? ?(.*)$/);
+    if (m) entries.push({ date: m[1], time: m[2], text: m[3].trim(), more: '' });
+    else if (entries.length && line.trim()) entries.at(-1).more += ` ${line.trim()}`;
+  }
+  return entries.map(({ date, time, text, more }) => {
+    const ms = time ? Date.parse(`${date}T${time}Z`) : NaN;
+    const at = Number.isNaN(ms) ? null : ms / 60000;
+    for (const [kind, re, clock] of LOG_LINES) {
+      const hit = (kind === 'blocked' || kind === 'reopened' ? text + more : text).match(re);
+      if (hit) return { at, kind, clock: Boolean(clock), a: hit[1], b: hit[2] };
+    }
+    return { at, kind: 'note', clock: false };
+  });
+}
+function blockClass(reason) {
+  const found = BLOCK_CLASSES.map(([name, re]) => ({ name, at: reason.search(re) })).filter(c => c.at >= 0);
+  return found.sort((a, b) => a.at - b.at)[0]?.name ?? (PEOPLE.test(reason) ? 'decision' : 'other');
+}
+
+/** One ticket's figures. Exactly one clock runs at a time: work in a stage, awaiting approval, or blocked. */
+function ticketStats(t, log, evidence) {
+  const stages = Object.fromEntries(WORK_STAGES.map(s => [s, { entries: 0, minutes: 0 }]));
+  const waits = {}, blocks = [], reopens = zeros(REOPEN_CAUSES), stalls = {}, left = new Set();
+  let verifyRuns = 0, failed = 0, changes = 0, outcome = 'open', blockedMinutes = 0;
+  let lastRun = null;    // since the last reopen
+  let asked = false;     // changes were requested since the stage was last entered
+  let awaited = null;    // the stage that awaits approval, also while the ticket is blocked
+  let blocked = false;
+  const start = log.find(e => e.at !== null)?.at ?? null;
+  let timed = start !== null, last = start;
+  // The running clock: since when, and where its minutes go.
+  let since = start, add = null;
+  const run = (at, next) => { add?.(at - since); add = next; since = at; };
+  const work = (at, s) => run(at, m => { if (stages[s]) stages[s].minutes += m; });
+  const wait = (at, s) => { awaited = s; waits[s] ??= 0; run(at, m => { waits[s] += m; }); };
+  const enter = (at, s) => { work(at, s); if (stages[s]) stages[s].entries++; asked = false; awaited = null; blocked = false; };
+  enter(start, 'proposal');
+  for (const { at, kind, clock: moves, a, b } of log) {
+    if (kind === 'note') continue;
+    if (moves && at === null) timed = false;
+    if (at !== null) { if (at < last) timed = false; last = at; }
+    if (kind === 'gate') wait(at, a);
+    else if (kind === 'approved' || kind === 'changes') {
+      if (kind === 'changes') { changes++; asked = true; }
+      if (awaited === a) { awaited = null; if (!blocked) work(at, a); }   // else it answers no wait: no clock moves
+    } else if (kind === 'moved') {
+      left.add(a);
+      if (b === 'done') { run(at, null); outcome = 'done'; } else enter(at, b);
+    } else if (kind === 'reopened') {
+      reopens[REVIEW_REOPEN.test(b) ? 'review' : lastRun === 'fail' ? 'failed-verify' : asked ? 'requested-changes' : 'other']++;
+      outcome = 'open';
+      lastRun = null;
+      enter(at, a);
+    } else if (kind === 'blocked') {
+      const block = { class: blockClass(a), minutes: null, reason: a };
+      blocks.push(block);
+      blocked = true;
+      run(at, m => { block.minutes = m; blockedMinutes += m; });
+    } else if (kind === 'unblocked') { blocked = false; if (awaited === a) wait(at, a); else work(at, a); }
+    else if (kind === 'withdrawn') { run(at, null); outcome = 'withdrawn'; }
+    else if (kind === 'verify') { verifyRuns++; lastRun = a; if (a === 'fail') failed++; }
+    else if (kind === 'stalled') stalls[a] = (stalls[a] ?? 0) + 1;
+  }
+  const time = v => (timed ? v : null);
+  const total = Object.values(stages).reduce((n, s) => n + s.minutes, 0) + sumOf(waits) + blockedMinutes;   // no clock runs at done
+  const nulled = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, time(v)]));
+  const row = {
+    id: t.id, title: t.meta.title, type: t.meta.type, created: t.meta.created || null, outcome, timed,
+    leadMinutes: outcome === 'done' ? time(total) : null,
+    stages: Object.fromEntries(Object.entries(stages).map(([s, v]) => [s, { entries: v.entries, minutes: time(v.minutes) }])),
+    waitMinutes: time(sumOf(waits)), waits: nulled(waits),
+    blockedMinutes: time(blockedMinutes), blocks: blocks.map(b => ({ ...b, minutes: time(b.minutes) })),
+    verifyRuns, failedVerifyRuns: failed, reopens, reopenCount: sumOf(reopens), changesRequested: changes, autopilotStalls: stalls,
+    evidence: Array.isArray(evidence?.commands),
+  };
+  return { row, left, commands: row.evidence ? evidence.commands : [] };
+}
+
+/** Nearest-rank: the value at position ceil(p × n) of the sorted values. */
+function rank(xs, p) { return xs.length ? [...xs].sort((a, b) => a - b)[Math.max(Math.ceil(p * xs.length), 1) - 1] : null; }
+
+function totalStats(all, unreadable) {
+  const rows = all.map(x => x.row), timed = all.filter(x => x.row.timed);
+  const count = f => rows.filter(f).length;
+  const percent = f => (rows.length ? Math.round(100 * count(f) / rows.length) : 0);
+  const sum = f => rows.reduce((a, r) => a + f(r), 0);
+  const figure = values => ({ count: values.length, medianMinutes: rank(values, 0.5), p90Minutes: rank(values, 0.9), leftOut: rows.length - timed.length });
+  const blocks = { ...zeros([...BLOCK_CLASSES.map(c => c[0]), 'other']) }, stalls = {}, commands = new Map();
+  for (const r of rows) {
+    for (const b of r.blocks) blocks[b.class]++;
+    for (const [s, n] of Object.entries(r.autopilotStalls)) stalls[s] = (stalls[s] ?? 0) + n;
+  }
+  for (const c of all.flatMap(x => x.commands)) {
+    if (!c || c.reused || typeof c.seconds !== 'number') continue;
+    const key = JSON.stringify([c.module, c.command]);
+    commands.set(key, [...(commands.get(key) ?? []), c.seconds]);
+  }
+  const reopens = Object.fromEntries(REOPEN_CAUSES.map(c => [c, sum(r => r.reopens[c])]));
+  return {
+    tickets: rows.length, done: count(r => r.outcome === 'done'), withdrawn: count(r => r.outcome === 'withdrawn'), open: count(r => r.outcome === 'open'),
+    times: {
+      lead: figure(timed.filter(x => x.row.leadMinutes !== null).map(x => x.row.leadMinutes)),
+      ...Object.fromEntries(WORK_STAGES.map(s => [s, figure(timed.filter(x => x.left.has(s)).map(x => x.row.stages[s].minutes))])),
+      wait: figure(timed.map(x => x.row.waitMinutes)),
+      blocked: figure(timed.map(x => x.row.blockedMinutes)),
+    },
+    verifyRuns: sum(r => r.verifyRuns), failedVerifyRuns: sum(r => r.failedVerifyRuns), withFailedVerifyPercent: percent(r => r.failedVerifyRuns > 0),
+    reopens, reopenCount: sumOf(reopens), withReopenPercent: percent(r => r.reopenCount > 0),
+    changesRequested: sum(r => r.changesRequested),
+    blocks, blockCount: sumOf(blocks),
+    autopilotStalls: stalls, autopilotStallCount: sumOf(stalls),
+    commands: [...commands].map(([key, seconds]) => {
+      const [module, command] = JSON.parse(key);
+      return { module, command, runs: seconds.length, medianSeconds: rank(seconds, 0.5), maxSeconds: Math.max(...seconds) };
+    }).sort((a, b) => (`${a.module}\0${a.command}` < `${b.module}\0${b.command}` ? -1 : 1)),
+    withoutEvidence: count(r => !r.evidence), unreadable,
+  };
+}
+
+/** Columns: the first `texts` left-aligned, the numbers after them right-aligned; null shows as `-`. */
+function statsTable(head, rows, texts) {
+  const cells = [head, ...rows].map(r => r.map(c => (c === null ? '-' : String(c))));
+  const w = head.map((_, i) => Math.max(...cells.map(r => r[i].length)));
+  return cells.map(r => `  ${r.map((c, i) => (i < texts ? c.padEnd(w[i]) : c.padStart(w[i]))).join('  ')}`.trimEnd());
+}
+
+function statsText({ tickets, totals: s }, perTicket) {
+  const list = o => Object.entries(o).map(([k, n]) => `${k} ${n}`).join(', ');
+  const labels = { lead: 'ticket lead time', wait: 'awaiting approval' };
+  const lines = [`spec stats: ${s.tickets} ticket${s.tickets === 1 ? '' : 's'} (${s.done} done, ${s.withdrawn} withdrawn, ${s.open} open)`, '',
+    ...statsTable(['Times (minutes)', 'tickets', 'median', 'p90', 'left out'],
+      Object.entries(s.times).map(([k, f]) => [labels[k] ?? k, f.count, f.medianMinutes, f.p90Minutes, f.leftOut]), 1), '',
+    `Verify runs: ${s.verifyRuns}, failed ${s.failedVerifyRuns}. Tickets with a failed run: ${s.withFailedVerifyPercent}%`,
+    `Reopens: ${s.reopenCount}. Tickets with a reopen: ${s.withReopenPercent}%`, `  ${list(s.reopens)}`,
+    `Changes requested: ${s.changesRequested}`,
+    `Blocks: ${s.blockCount}`, `  ${list(s.blocks)}`,
+    `Autopilot switched off for no progress: ${s.autopilotStallCount}`, ...(s.autopilotStallCount ? [`  ${list(s.autopilotStalls)}`] : [])];
+  if (s.commands.length) {
+    lines.push('', ...statsTable(['Verify commands (seconds)', '', 'runs', 'median', 'longest'],
+      s.commands.map(c => [c.module, c.command, c.runs, c.medianSeconds, c.maxSeconds]), 2));
+  }
+  lines.push(`Tickets without evidence: ${s.withoutEvidence}`);
+  if (s.unreadable) lines.push(`Ticket folders that cannot be read: ${s.unreadable}`);
+  if (perTicket) {
+    lines.push('', ...statsTable(['Per ticket (minutes)', 'outcome', 'lead', ...WORK_STAGES, 'approval', 'blocked', 'runs', 'failed', 'reopens'],
+      tickets.map(t => [t.id, t.outcome, t.leadMinutes, ...WORK_STAGES.map(x => t.stages[x].minutes), t.waitMinutes, t.blockedMinutes,
+        t.verifyRuns, t.failedVerifyRuns, t.reopenCount]), 2));
+  }
+  return lines.join('\n');
+}
+
+function cmdStats(args, opts) {
+  const usage = `usage: ${CLI} stats [id…] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--tickets] [--json]`;
+  for (const o of ['since', 'until']) {
+    const v = opts[o];
+    if (v === undefined) continue;
+    const ms = /^\d{4}-\d\d-\d\d$/.test(v) ? Date.parse(v) : NaN;
+    if (Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 10) !== v) fail(`--${o} takes a date, YYYY-MM-DD\n${usage}`);
+  }
+  const read = ticketDirs(true).map(tryLoadTicket), known = read.filter(r => r.ticket).map(r => r.ticket);
+  const named = new Set(args.flatMap(ref => {
+    const hits = findTickets(ref, known);
+    if (!hits.length) fail(`No ticket matches "${ref}".\n${usage}`);
+    return hits;
+  }));
+  const created = t => String(t.meta.created ?? '');
+  const chosen = known.filter(t => (!args.length || named.has(t))
+    && (!opts.since || created(t) >= opts.since)
+    && (!opts.until || (created(t) !== '' && created(t) <= opts.until)))
+    .sort((a, b) => idNumber(a.id) - idNumber(b.id));
+  const all = chosen.map(t => ticketStats(t, parseLog(t.body), readJsonSafe(path.join(t.dir, 'evidence', 'last-run.json'))));
+  const result = {
+    filter: { since: opts.since ?? null, until: opts.until ?? null, ids: [...named].map(t => t.id) },
+    tickets: all.map(x => x.row), totals: totalStats(all, read.length - known.length),
+  };
+  console.log(opts.json ? JSON.stringify(result, null, 2) : statsText(result, args.length > 0 || Boolean(opts.tickets)));
+}
+
 function gateJson(stage, r) {
   return { stage, pass: !r.errors.length, errors: r.errors, warnings: r.warnings, exceptions: r.exceptions };
 }
@@ -974,7 +1308,7 @@ async function cmdGate(t, stage, opts = {}) {
     if (!files.includes(opts.draft)) fail(`--draft must be one of ${files.join(', ')}`);
     DRAFT = { file: opts.draft, content: await stdinText() };
   }
-  const r = runGate(t, stage);
+  const r = runGate(t, stage, { base: opts.base });
   if (opts.json) console.log(JSON.stringify(gateJson(stage, r)));
   else printGate(t, stage, r);
   process.exit(r.errors.length ? 1 : 0);
@@ -1101,17 +1435,26 @@ async function cmdWait(t, opts) {
 
 /** The agent announces which verify step it is on, so that status can show it (SPEC-0154). */
 function cmdStep(t, step, note) {
+  step = stepName(step);
   if (!isAgentStep(step)) fail(`usage: ${CLI} step <id> <${Object.keys(STEP_LABELS).join('|')}> ["note"]`);
   if (t.meta.status !== 'verify') fail(`${t.id} is at ${t.meta.status}; verify steps are announced at the verify stage`);
   const p = readProgress(t) || {};
-  if (p.state === 'running') {
+  if (p.state === 'running' || p.state === 'queued') {
     if (alive(p.pid)) fail(`${t.id}: a verify run is in progress; announce the step when it has finished`);
-    // An interrupted run is shown instead of any step, so the announcement would never appear.
+    // An interrupted run is shown instead of any step. The reviews come before the next run, so they end it.
+    if (REVIEWS.includes(step)) { p.state = 'none'; p.interrupted = true; }
+  }
+  // The steps after a run need one that finished; a new run starts a new progress file.
+  if (p.state === 'running' || p.state === 'queued' || (p.interrupted && !REVIEWS.includes(step))) {
     fail(`${t.id}: the last verify run was interrupted; run \`${CLI} verify ${t.id}\` again before the next step`);
   }
   p.agentStep = { step, note: note.replace(/[\r\n\u2028\u2029]+/g, ' ').trim(), startedAt: new Date().toISOString() };
   writeProgress(t, p);
   console.log(`${t.id}: verify step ${VERIFY_STEPS.indexOf(step) + 1} of ${VERIFY_STEPS.length} — ${STEP_LABELS[step]}.`);
+  if (step === 'security-review') {
+    const reason = securityReviewReason();
+    console.log(reason ? `required: ${reason}` : 'not required: no security-relevant path is changed');
+  }
 }
 
 function cmdAutopilot(t, mode) {
@@ -1175,15 +1518,221 @@ function modulesToRun(mods, prev, all) {
   return rerun;
 }
 
-async function cmdVerify(t, opts) {
+// The queue of verify runs (SPEC-0158). A run holds its resources from just before its first command until
+// its last one has ended. Each waiting or running run has one entry file in a folder that every worktree
+// of the repository shares. The order is a ticket number each run takes for itself (Lamport's bakery), so
+// there is no lock file that a crashed process could leave behind.
+const QUEUE_POLL_MS = 1000;
+const BEAT_MS = 5000;
+const BEAT_LIMIT_MS = 2 * 60 * 1000;             // a living process that is not beating is another program with its id
+const ORPHAN_LIMIT_MS = 60 * 60 * 1000;          // a silent run whose command is still going, or whose command's id was reused
+const STOP_MS = 6000;                            // what a killed run's build gets to stop: Gradle's daemon outlives its client
+const NO_WAIT_MS = 3000;                         // how long `--no-wait` looks at an entry it cannot judge yet
+const EXIT_WOULD_WAIT = 4;
+
+/** One spelling per checkout: Windows starts processes in `c:\…` and `C:\…` alike. */
+function checkoutRoot() {
+  const root = fs.realpathSync.native(ROOT);
+  return process.platform === 'win32' ? root.toLowerCase() : root;
+}
+/** What running module `m` holds: its lock (or itself) in this checkout, and itself everywhere when it is heavy. */
+function moduleResources(m) {
+  const { lock, heavy } = CONFIG.modules[m] ?? {};
+  return [`checkout:${checkoutRoot()}:${typeof lock === 'string' ? lock : m}`, ...(heavy === true ? [`heavy:${m}`] : [])];
+}
+
+/** Written whole, so a reader never sees half an entry. It throws while a reader holds the file open on Windows. */
+function writeEntry(q) {
+  const tmp = `${q.file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify({ ...q.entry, beat: new Date().toISOString() }));
+  fs.renameSync(tmp, q.file);
+}
+/** For the writes the order depends on: tried again for a few seconds. */
+async function writeEntrySurely(q) {
+  for (let tries = 1; ; tries++) {
+    try { writeEntry(q); return; } catch (e) {
+      if (tries >= 50 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
+    }
+    await new Promise(r => setTimeout(r, 100));
+  }
+}
+function updateEntry(q, fields) {
+  Object.assign(q.entry, fields);
+  // A run that others have given up on must not come back by itself: it lost its place (`waitForTurn`, `runCommand`).
+  if (q.left || (!q.entry.choosing && !fs.existsSync(q.file))) return;
+  clearTimeout(q.again);
+  try { writeEntry(q); } catch { q.again = setTimeout(() => updateEntry(q, {}), 100).unref(); }
+}
+/** Best effort: whoever polls next removes what is left of a process that has gone. */
+function removeEntry(file) {
+  for (const f of [file, `${file}.tmp`]) try { fs.rmSync(f, { force: true }); } catch { /* held open on Windows */ }
+}
+/** The other entries, sorted by file name. One that cannot be read counts as still choosing its number. */
+function readQueue(q) {
+  return fs.readdirSync(q.dir).filter(f => f.endsWith('.json') && f !== path.basename(q.file)).sort().map(name => {
+    const file = path.join(q.dir, name);
+    const e = readJsonSafe(file);
+    if (e?.pid === process.pid) { removeEntry(file); return null; }   // this run's own, from before it queued again
+    if (e && Number.isInteger(e.pid) && Array.isArray(e.resources)) return { ...e, name, file, beatAt: Date.parse(e.beat) || 0 };
+    let beatAt;
+    try { beatAt = fs.statSync(file).mtimeMs; } catch { return null; }   // it has just left
+    return { name, file, choosing: true, unreadable: true, beatAt };
+  }).filter(Boolean);
+}
+/**
+ * Does an entry still stand for a run? The age of a beat says so only while `judgeAge`. `seen` is what this
+ * process has observed of the entry: for how long the beat has not changed, and since when the run is gone.
+ */
+function entryCounts(e, judgeAge, seen) {
+  const age = Date.now() - e.beatAt, present = e.unreadable || alive(e.pid);
+  if (present && (!judgeAge || age < BEAT_LIMIT_MS)) return true;
+  if (judgeAge && age > os.uptime() * 1000 + BEAT_MS) return false;   // from before the machine started: every id is another program's
+  const children = Array.isArray(e.children) ? e.children : [];
+  if (children.some(alive)) { seen.child = true; return seen.quietMs < ORPHAN_LIMIT_MS; }
+  if (present || !children.length || (!seen.child && age > STOP_MS + 2 * BEAT_MS)) return false;
+  seen.goneAt ??= Date.now();   // it died in the middle of a command
+  return Date.now() - seen.goneAt < STOP_MS;
+}
+/** Takes the number after the highest one, once every entry could be read. */
+async function takeNumber(q) {
+  Object.assign(q.entry, { choosing: true });
+  await writeEntrySurely(q);
+  let others;
+  while ((others = readQueue(q)).some(e => e.unreadable && Date.now() - e.beatAt < BEAT_LIMIT_MS) && Date.now() < q.patientUntil) {
+    await new Promise(r => setTimeout(r, QUEUE_POLL_MS / 10));
+  }
+  q.entry.seq = Math.max(0, ...others.map(e => e.seq).filter(Number.isInteger)) + 1;
+  q.entry.choosing = false;
+  await writeEntrySurely(q);
+}
+async function enqueue(t, modules, noWait) {
+  const dir = sharedDir('spec-verify-queue');
+  fs.mkdirSync(dir, { recursive: true });
+  const at = new Date();
+  const q = {
+    dir, file: path.join(dir, `${at.getTime()}-${process.pid}-${crypto.randomBytes(4).toString('hex')}.json`), left: false,
+    patientUntil: noWait ? at.getTime() + NO_WAIT_MS : Infinity,
+    entry: {
+      choosing: true, pid: process.pid, ticket: t.id, root: checkoutRoot(), modules, resources: unique(modules.flatMap(moduleResources)),
+      state: 'waiting', enqueuedAt: at.toISOString(), children: [],
+    },
+  };
+  q.leave = () => leaveQueue(q);
+  process.on('exit', q.leave);
+  q.beat = setInterval(() => updateEntry(q, {}), BEAT_MS);
+  q.beat.unref();
+  await takeNumber(q);
+  return q;
+}
+/** Deletes the entry, unless a command was still going: then it stays until that has stopped (`entryCounts`). */
+function leaveQueue(q) {
+  if (q.left) return;
+  q.left = true;
+  clearInterval(q.beat);
+  process.off('exit', q.leave);
+  if (!q.entry.children.length) removeEntry(q.file);
+}
+/** The runs that hold something this one needs, whatever their number, or wait for it ahead of this one. */
+function blockersOf(q, others) {
+  const name = path.basename(q.file);
+  return others.filter(e => !e.choosing && e.resources.some(r => q.entry.resources.includes(r))
+    && (e.state === 'running' || e.seq < q.entry.seq || (e.seq === q.entry.seq && e.name < name)))
+    .sort((a, b) => a.seq - b.seq || (a.name < b.name ? -1 : 1));
+}
+/** Waits until nothing is ahead. Returns the first blocker instead when `noWait` and there is one. */
+async function waitForTurn(q, { noWait, onBlocked }) {
+  let polledAt = 0, steadySince = 0;
+  const seen = new Map();
+  for (;;) {
+    // The others gave up on this run while it was stopped: it has lost its place.
+    if (!fs.existsSync(q.file)) await takeNumber(q);
+    // After a sleep of the machine every beat looks old until its run has woken up too, so ages are
+    // judged only once this process has polled without a gap for longer than a beat takes.
+    const nowMs = Date.now();
+    if (nowMs - polledAt > 2 * BEAT_MS) steadySince = nowMs;
+    const step = Math.min(nowMs - polledAt, 2 * BEAT_MS);   // a sleep is not time in which a command went on
+    polledAt = nowMs;
+    const judgeAge = nowMs - steadySince > BEAT_MS + QUEUE_POLL_MS;
+    const others = readQueue(q).filter(e => {
+      const s = seen.get(e.name);
+      if (s?.beatAt === e.beatAt) s.quietMs += step;
+      else seen.set(e.name, { beatAt: e.beatAt, quietMs: 0 });
+      if (entryCounts(e, judgeAge, seen.get(e.name))) return true;
+      removeEntry(e.file);
+      return false;
+    });
+    const choosing = others.some(e => e.choosing);
+    const blockers = choosing ? [] : blockersOf(q, others);
+    if (!choosing && !blockers.length) { updateEntry(q, { state: 'running' }); return null; }
+    // In doubt: it stands only because ages are not judged yet.
+    const inDoubt = e => !judgeAge && !entryCounts(e, true, seen.get(e.name));
+    const joining = nowMs > q.patientUntil && others.find(e => e.choosing && !inDoubt(e));
+    if (joining) return joining;
+    if (blockers.length) {
+      if (noWait && !inDoubt(blockers[0])) return blockers[0];
+      if (!noWait) onBlocked(blockers[0], others);
+    }
+    await new Promise(r => setTimeout(r, choosing ? QUEUE_POLL_MS / 10 : QUEUE_POLL_MS));
+  }
+}
+
+/** What a verify run of a ticket has to do now: its modules, and those whose earlier result does not hold. */
+function planModules(t, opts) {
   const mods = verifyModules(t);
   if (!mods.length) fail(`${t.id} has no modules`);
   checkInputs(mods);
+  const prevRaw = readJsonSafe(path.join(t.dir, 'evidence', 'last-run.json'));
+  const prev = perModuleEvidence(prevRaw) ? prevRaw : null;   // a legacy file: every module runs
+  return { mods, prev, rerun: modulesToRun(mods, prev, opts.all === true) };
+}
+
+/** Plans the run and waits for its turn. The files may change during the wait, so it is planned again after it. */
+async function queueForVerify(t, opts) {
+  const since = Date.now();
+  let shown = null;
+  // Its folder can be archived or moved during the wait; the entry goes with the process.
+  const current = () => tryLoadTicket(t.dir).ticket
+    ?? fail(`${t.id}: the ticket is no longer in ${path.relative(ROOT, t.dir).replace(/\\/g, '/')}; not verified`);
+  for (;;) {
+    const first = planModules(t, opts);
+    if (!first.rerun.size) return { ...first, t, queue: null, queuedSeconds: 0 };   // every result is reused
+    const q = await enqueue(t, [...first.rerun], opts['no-wait'] === true);
+    const moduleOf = e => q.entry.modules.find(m => moduleResources(m).some(r => e.resources.includes(r)));
+    const blocker = await waitForTurn(q, {
+      noWait: opts['no-wait'] === true,
+      onBlocked: (e, others) => {
+        const module = moduleOf(e), now = `${e.name}\0${module}`;
+        if (shown !== now) { current(); console.log(`${t.id}: waiting behind ${e.ticket} (${module})`); }
+        // Another run of this same ticket owns the progress file.
+        if (shown !== now && !others.some(o => o.ticket === t.id && o.root === q.entry.root && o.state === 'running')) {
+          writeProgress(t, { pid: process.pid, state: 'queued', queuedAt: new Date(since).toISOString(), queue: { behind: e.ticket, module } });
+        }
+        shown = now;
+      },
+    });
+    if (blocker) {
+      leaveQueue(q);
+      const behind = blocker.choosing ? 'a run that is joining the queue' : `${blocker.ticket} (${moduleOf(blocker)})`;
+      fail(`${t.id}: verify would wait behind ${behind}; not started (--no-wait)`, EXIT_WOULD_WAIT);
+    }
+    t = current();
+    const plan = planModules(t, opts);
+    if ([...plan.rerun].flatMap(moduleResources).every(r => q.entry.resources.includes(r))) {
+      const queuedSeconds = shown ? Math.round((Date.now() - since) / 1000) : 0;
+      if (shown) console.log(`${t.id}: started after waiting ${fmtDuration(queuedSeconds)}`);
+      return { ...plan, t, queue: q, queuedSeconds };
+    }
+    leaveQueue(q);   // it needs more than it holds: back into the queue
+  }
+}
+
+async function cmdVerify(ticket, opts) {
+  // Ctrl-C and a plain kill leave the queue too, through the exit handler of the entry.
+  process.on('SIGINT', () => process.exit(130));
+  process.on('SIGTERM', () => process.exit(143));
+  const { t, mods, prev, rerun, queue, queuedSeconds } = await queueForVerify(ticket, opts);
   const evDir = path.join(t.dir, 'evidence');
   fs.mkdirSync(evDir, { recursive: true });
-  const prevRaw = readJsonSafe(path.join(evDir, 'last-run.json'));
-  const prev = perModuleEvidence(prevRaw) ? prevRaw : null;   // a legacy file: every module runs
-  const rerun = modulesToRun(mods, prev, opts.all === true);
   const reused = mods.filter(m => !rerun.has(m));
   // The whole run is planned first, so that its progress can name every command (SPEC-0154).
   const plan = [];
@@ -1224,6 +1773,7 @@ async function cmdVerify(t, opts) {
   const runCommand = async i => {
     const { module: m, command: cmd, cwd, shellCmd, logFile } = plan[i];
     const step = progress.commands[i];
+    if (queue && !fs.existsSync(queue.file)) throw new Error('this run lost its place in the queue (it was stopped for minutes); run `spec verify` again');
     step.startedAt = new Date().toISOString();
     progress.phase = 'commands';
     progress.running.push(step.index);
@@ -1238,13 +1788,17 @@ async function cmdVerify(t, opts) {
       exitCode = await new Promise(resolve => {
         let child;
         try { child = spawn(shellCmd, { cwd, shell: true, stdio: ['ignore', fd, fd] }); } catch { resolve(1); return; }
-        child.on('error', () => resolve(1));
-        child.on('close', code => resolve(code ?? 1));
+        const holding = pids => queue && updateEntry(queue, { children: pids });
+        if (child.pid) holding([...(queue?.entry.children ?? []), child.pid]);
+        const ended = code => { holding(queue?.entry.children.filter(p => p !== child.pid)); resolve(code); };
+        child.on('error', () => ended(1));
+        child.on('close', code => ended(code ?? 1));
       });
     } finally {
       fs.closeSync(fd);
     }
     const seconds = Math.round((Date.now() - start) / 1000);
+    recordDuration({ module: m, command: cmd, seconds, exitCode });
     Object.assign(step, { exitCode, seconds });
     progress.running = progress.running.filter(x => x !== step.index);
     setRunning();
@@ -1318,7 +1872,7 @@ async function cmdVerify(t, opts) {
     }
   }
   const result = !policy.errors.length && Object.values(moduleRuns).every(r => r.result === 'pass') ? 'pass' : 'fail';
-  const evidence = { ranAt: new Date().toISOString(), result, modules: mods, policy, commands, moduleRuns };
+  const evidence = { ranAt: new Date().toISOString(), result, queuedSeconds, modules: mods, policy, commands, moduleRuns };
   fs.writeFileSync(path.join(evDir, 'last-run.json'), JSON.stringify(evidence, null, 2) + '\n');
   Object.assign(progress, { state: result === 'pass' ? 'passed' : 'failed', endedAt: new Date().toISOString(), current: null, running: [] });
   writeProgress(t, progress);
@@ -1395,7 +1949,7 @@ function cmdCi(opts) {
     const reached = t.meta.status === 'blocked' ? t.meta.blocked_from : t.meta.status;
     const passed = STAGES.slice(0, STAGES.indexOf(reached)).filter(s => GATES[s]);
     for (const s of passed) {
-      const r = runGate(t, s, { skipPolicy: true, freshness: false });
+      const r = runGate(t, s, { skipPolicy: true, freshness: false, recheck: true });
       if (r.errors.length) { printGate(t, s, r); failed = true; }
     }
     console.log(`${t.id} (${t.meta.status}): ${passed.length} passed gate(s) re-checked`);
@@ -1421,6 +1975,20 @@ function engineFiles() {
   ].filter(f => fs.existsSync(path.join(ROOT, f)));
 }
 
+/** What the engine writes into ticket folders for one checkout only: a repository with it ignores these (SPEC-0167). */
+const IGNORE_LINES = ['specs/*/*/.autopilot.json', 'specs/*/*/evidence/progress.json', 'specs/*/*/evidence/*.log'];
+/** The lines of IGNORE_LINES that a .gitignore's text lacks. Git ignores a line's trailing blanks; so does this. */
+function missingIgnoreLines(text) {
+  const have = new Set(text.split('\n').map(l => l.replace(/ *\r?$/, '')));
+  return IGNORE_LINES.filter(l => !have.has(l));
+}
+/** A .gitignore's text with the missing lines at its end, in its own kind of line break. */
+function withIgnoreLines(text) {
+  const eol = /^[^\n]*\r\n/.test(text) ? '\r\n' : '\n';
+  const missing = missingIgnoreLines(text);
+  return text + (missing.length && text && !text.endsWith('\n') ? eol : '') + missing.map(l => l + eol).join('');
+}
+
 /** Content without carriage returns, so a checkout's line endings do not count as drift. */
 const normalised = (file) => fs.readFileSync(file).toString('latin1').replace(/\r/g, '');
 
@@ -1442,6 +2010,11 @@ function cmdInstall(args, opts) {
   if (!fs.existsSync(path.join(target, '.git'))) fail(`${target} is not a git repository`);
   if (path.resolve(target) === path.resolve(ROOT)) fail('cannot install into the repository the engine comes from');
   const files = engineFiles();
+  // As bytes (latin1): the file is the repository's own, whatever its encoding.
+  const ignoreFile = path.join(target, '.gitignore');
+  const ignoreStat = fs.lstatSync(ignoreFile, { throwIfNoEntry: false });
+  if (ignoreStat && !ignoreStat.isFile()) fail(`${ignoreFile} is not a regular file, and git reads no other (no link either); replace it with one first`);
+  const ignored = ignoreStat ? fs.readFileSync(ignoreFile, 'latin1') : '';
 
   if (opts.check) {
     const drift = files.filter(f => {
@@ -1451,8 +2024,13 @@ function cmdInstall(args, opts) {
     if (drift.length) {
       console.log(`${drift.length} engine file(s) differ from ${relDir(SPECS)}/.. — run \`${CLI} install ${args[0]}\`:`);
       drift.forEach(f => console.log(`  ${f}`));
-      process.exit(1);
     }
+    const missing = missingIgnoreLines(ignored);
+    if (missing.length) {
+      console.log(`${missing.length} line(s) of the engine missing in .gitignore — run \`${CLI} install ${args[0]}\`:`);
+      missing.forEach(l => console.log(`  ${l}`));
+    }
+    if (drift.length || missing.length) process.exit(1);
     return console.log(`${target}: the spec workflow engine is up to date (${files.length} files).`);
   }
 
@@ -1494,6 +2072,8 @@ function cmdInstall(args, opts) {
   const existing = readJsonSafe(settingsFile) ?? {};
   const merged = JSON.stringify(mergeSettings(existing), null, 2) + '\n';
   if (!fs.existsSync(settingsFile) || fs.readFileSync(settingsFile, 'utf8') !== merged) write('.claude/settings.json', merged, { overwrite: true });
+
+  if (missingIgnoreLines(ignored).length) write('.gitignore', Buffer.from(withIgnoreLines(ignored), 'latin1'), { overwrite: true });
 
   // `-dirty` when the engine is installed from uncommitted changes, so the stamp never names a
   // commit that does not contain what was copied.
@@ -1581,6 +2161,593 @@ function deny(msg) {
   process.exit(2);
 }
 
+// --- hooks: what a shell line runs (SPEC-0165) ---------------------------------------------------
+// Whether a line runs `spec.mjs approve` or only mentions it depends on its quotes, here-documents and
+// programs. This reads just enough of bash and PowerShell to tell; it runs and expands nothing. What it
+// cannot read it says so, and a line that names a human-only command is then denied.
+
+const HUMAN_COMMANDS = ['approve', 'withdraw', 'request-changes'];
+const ANY_HUMAN = new RegExp(HUMAN_COMMANDS.join('|'));
+// As a word of its own: not a part of a path, a file name or a /pattern/.
+const HUMAN_ONLY = new RegExp(`(?<![\\w/-])(${HUMAN_COMMANDS.join('|')})(?![\\w/-]|\\.\\w)`);
+const ADJACENT = new RegExp(`spec\\.mjs["']?\\s+["']?(${HUMAN_COMMANDS.join('|')})\\b`, 'i');
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'eval', 'powershell', 'pwsh', 'cmd', 'iex', 'invoke-expression']);
+// Programs whose arguments and input are text and never commands. `sed`, `awk` and `xargs` are, too, unless told to run some.
+const TEXT_PROGRAMS = new Set(['echo', 'printf', 'grep', 'egrep', 'fgrep', 'rg', 'cat', 'tee', 'head', 'tail', 'sort', 'uniq', 'wc', 'cut', 'tr', 'jq', 'nl', 'column',
+  'diff', 'cmp', 'less', 'ls', 'stat', 'test', '[', '[[', 'write-output', 'write-host', 'select-string', 'select-object', 'set-content', 'add-content', 'out-file']);
+// Programs that write the files in their arguments.
+const WRITERS = new Set(['tee', 'cp', 'mv', 'ln', 'set-content', 'add-content', 'out-file']);
+// Programs that do not run the files they are given.
+const FILE_PROGRAMS = new Set(['cd', 'pushd', 'git', 'gh', 'chmod', 'rm', 'mv', 'cp', 'ln', 'mkdir', 'touch']);
+// Words in front of a command or an assignment, which is read as if it stood alone; with their options that take a value.
+const PREFIXES = new Map([['timeout', 'ks'], ['env', 'uC'], ['command', ''], ['nohup', ''], ['sudo', 'ughpCDRTU'], ['nice', 'n'], ['stdbuf', 'ioe'], ['exec', 'a'],
+  ['export', ''], ['local', ''], ['declare', ''], ['readonly', '']]);
+const LONG_WITH_VALUE = /^--(user|group|host|prompt|chdir|chroot|role|type|other-user|command-timeout|close-from|signal|kill-after|unset|adjustment|input|output|error)$/;
+// Programs whose output is what they found, and not a text of the line. It counts only where a shell or `xargs` gets it.
+const SEARCHES = new Set(['grep', 'egrep', 'fgrep', 'rg', 'select-string', 'git', 'gh']);
+const DOCUMENT = /\.(md|txt|json|ya?ml|csv|html|log)$/;
+const TEXT_SUBCOMMANDS = { git: ['commit', 'tag', 'notes', 'log', 'grep', 'show', 'diff'], gh: ['pr', 'issue', 'release'] };
+const SHELL_KEYWORDS = new Set(['if', 'then', 'elif', 'else', 'while', 'until', 'do', 'time', '!']);
+const MAX_NESTING = 8;
+
+const unquoted = text => text.replace(/[\\`]\r?\n|\$(?=['"])|["'`\\^]/g, '');
+/** The human-only command a text names after `spec.mjs`, or null. */
+function namedCommand(text) {
+  for (const s of [text, unquoted(text)]) {
+    const at = s.search(/spec\.mjs/i);
+    const found = at >= 0 && HUMAN_ONLY.exec(s.slice(at));
+    if (found) return found[1];
+  }
+  return null;
+}
+const lastPart = word => word.text.split(/[\\/]/).at(-1).toLowerCase();
+const isCli = word => lastPart(word) === 'spec.mjs';
+/** The text of a word without the source of its substitutions, whose commands are listed on their own. */
+const literal = ({ text, sources = [] }) => sources.reduce((t, source) => t.replace(source, () => ' '), text);
+const programName = word => lastPart(word).replace(/\.exe$/, '');
+const programOf = cmd => (cmd.words.length ? programName(cmd.words[0]) : '');
+
+/**
+ * The simple commands of a line: { words: [{ text, expands }], values, docs, writes, reads, piped, pipes, top }.
+ * A substitution stays in the text of its word as it was written, and its commands are listed on their own.
+ * `values` are the assignments in front, `docs` the here-documents, `writes` and `reads` the files of redirections,
+ * `piped` and `pipes` whether a pipe leads to it and from it, `nested` whether it stands in a group, a substitution
+ * or the text for a shell, `top` whether it stands in the line itself and without a prefix such as `timeout 5`.
+ * Dialects: bash, powershell, and cmd for the text of `cmd /c`. With `asText` only the substitutions of the text
+ * count. Throws when a quote, bracket or here-document does not end.
+ */
+function readShell(text, dialect, depth = 0, asText = false) {
+  const ps = dialect !== 'bash', dos = dialect === 'cmd', escape = ps ? '`' : '\\';
+  const commands = [], docsToCome = [];
+  if (ps && !dos) text = text.replace(/[\u2018-\u201b]/g, "'").replace(/[\u201c-\u201e]/g, '"');   // typographic quotes are quotes there
+  let i = 0;
+  const unreadable = what => { throw new Error(`unreadable: ${what}`); };
+  const nest = read => {
+    if (++depth > MAX_NESTING) unreadable('nesting');
+    const r = read();
+    depth--;
+    return r;
+  };
+  const nestedLine = line => nest(() => commands.push(...readShell(line, dialect, depth).map(c => ({ ...c, top: false, nested: true }))));
+  const isSpace = c => c === ' ' || c === '\t' || c === '\r';
+
+  // --- parts of a word; each starts at its first character and adds to `w` ---
+  const addSource = (w, start) => { const source = text.slice(start, i); w.text += source; w.expands = true; (w.sources ??= []).push(source); };
+  const substitution = (w, start) => { nest(() => list(')', text[start] === '>')); addSource(w, start); };
+  function dollar(w, quoted) {
+    const start = i, next = text[i + 1];
+    const sum = next === '(' && arithmetic(i + 1);
+    if (next === '(' && !sum) { i += 2; substitution(w, start); return; }
+    if (sum) i = sum;
+    else if (next === '{') {
+      for (i += 2; text[i] !== '}';) {
+        if (i >= text.length) unreadable('${');
+        if (text[i] === escape) i += 2;
+        else if (text[i] === '"') { i++; doubleQuoted({ text: '' }); }
+        else if (text[i] === "'" && !ps && !quoted) { i++; singleQuoted({ text: '' }); }
+        else if (text[i] === '$') dollar({ text: '' }, true);
+        else if (text[i] === '`') backticks({ text: '' });
+        else i++;
+      }
+      i++;
+    } else if (!ps && !quoted && next === "'") { i += 2; ansiQuoted(w); return; }
+    else if (!ps && !quoted && next === '"') { i++; return; }
+    else i += 1 + (/^(\w+|[#?$!@*-])/.exec(text.slice(i + 1, i + 200))?.[0].length ?? 0);
+    w.text += text.slice(start, i);
+    if (i > start + 1) w.expands = true;
+  }
+  /** The end of `((…))` at `from`, whose commands it lists, or 0 when it is none, such as a subshell in a subshell. */
+  function arithmetic(from) {
+    if (ps || !text.startsWith('((', from)) return 0;
+    let open = 2, k = from + 2;
+    for (; open > 1; k++) {
+      if (k >= text.length || text[k] === '\n') return 0;
+      if (text[k] === '(') open++;
+      else if (text[k] === ')') open--;
+    }
+    if (text[k] !== ')') return 0;
+    textWithCommands(text.slice(from + 2, k - 1));
+    return k + 1;
+  }
+  function backticks(w) {
+    const start = i++;
+    let inner = '';
+    for (; text[i] !== '`'; i++) {
+      if (i >= text.length) unreadable('`');
+      if (text[i] === '\\' && /[\\`$]/.test(text[i + 1] ?? '')) i++;
+      inner += text[i];
+    }
+    i++;
+    nestedLine(inner);
+    addSource(w, start);
+  }
+  function doubleQuoted(w) {
+    for (;;) {
+      const c = text[i];
+      if (c === undefined) unreadable('"');
+      if (c === '"') {
+        i++;
+        if (!ps || text[i] !== '"') return;
+        w.text += '"'; i++;
+      } else if (c === escape) {
+        const next = text[i + 1] ?? '';
+        if (next !== '\n') w.text += ps || /["\\$`]/.test(next) ? next : c + next;
+        i += 2;
+      } else if (c === '$') dollar(w, true);
+      else if (c === '`') backticks(w);
+      else { w.text += c; i++; }
+    }
+  }
+  function singleQuoted(w) {
+    for (;;) {
+      const end = text.indexOf("'", i);
+      if (end < 0) unreadable("'");
+      w.text += text.slice(i, end);
+      i = end + 1;
+      if (!ps || text[i] !== "'") return;
+      w.text += "'"; i++;
+    }
+  }
+  function ansiQuoted(w) {   // $'…'
+    for (; text[i] !== "'"; i++) {
+      if (i >= text.length) unreadable("$'");
+      if (text[i] !== '\\') { w.text += text[i]; continue; }
+      const [, hex, octal] = /^\\(?:(?:x|u|U)([\da-fA-F]{1,8})|([0-7]{1,3}))/.exec(text.slice(i, i + 10)) ?? [];
+      const code = hex ? parseInt(text[i + 1] === 'x' ? hex.slice(0, 2) : text[i + 1] === 'u' ? hex.slice(0, 4) : hex, 16) : octal ? parseInt(octal, 8) : 0;
+      if (code > 0 && code <= 0x10ffff) {
+        w.text += String.fromCodePoint(code);
+        i += octal ? octal.length : 1 + Math.min(hex.length, { x: 2, u: 4, U: 8 }[text[i + 1]]);
+      } else { i++; if (!/[\\'"]/.test(text[i] ?? '')) w.expands = true; w.text += text[i] ?? ''; }
+    }
+    i++;
+  }
+  /** @'…'@ and @"…"@: the text between the line breaks. False when it is none. */
+  function hereString(w) {
+    const open = /^@(['"])[ \t]*\r?\n/.exec(text.slice(i, i + 200));
+    if (!open) return false;
+    const end = text.indexOf(`\n${open[1]}@`, i + open[0].length - 1);
+    if (end < 0) unreadable('@' + open[1]);
+    const body = text.slice(i + open[0].length, end);
+    if (open[1] === '"') textWithCommands(body);
+    w.text += body;
+    i = end + 3;
+    return true;
+  }
+  /** Lists the commands that run inside a text, such as an unquoted here-document. */
+  const textWithCommands = body => nest(() => commands.push(...readShell(body, dialect, depth, true)));
+  function word() {
+    const w = { text: '', expands: false, bare: true };
+    for (; i < text.length;) {
+      const c = text[i];
+      if (isSpace(c) || c === '\n' || ';&|()'.includes(c) || (ps && '{},'.includes(c))) break;
+      if (c === '<' || c === '>') {
+        if (ps || text[i + 1] !== '(') break;
+        const start = i;
+        i += 2;
+        substitution(w, start);
+      } else if (c === escape) {
+        if (text[i + 1] === '\n') { i += 2; continue; }
+        w.text += text[i + 1] ?? ''; w.bare = false; i += 2;
+      } else if (c === '"') { i++; w.bare = false; doubleQuoted(w); }
+      else if (c === "'" && !dos) { i++; w.bare = false; singleQuoted(w); }
+      else if (c === '$') dollar(w, false);
+      else if (c === '`') backticks(w);
+      else if (ps && c === '@' && hereString(w)) w.bare = false;
+      else { if (c === '{' || (ps && c === '@' && !w.text)) w.expands = true; w.text += c; i++; }
+    }
+    return w;
+  }
+  function takeDocs() {   // `i` is at the start of a line
+    for (const { cmd, end, quoted, tabs } of docsToCome.splice(0)) {
+      const start = i;
+      for (;;) {
+        if (i >= text.length) unreadable('<<');
+        const eol = text.indexOf('\n', i), stop = eol < 0 ? text.length : eol;
+        const line = text.slice(i, stop).replace(/\r$/, '');
+        const at = i;
+        i = Math.min(stop + 1, text.length);
+        if ((tabs ? line.replace(/^\t+/, '') : line) !== end) { if (eol < 0) unreadable('<<'); continue; }
+        const body = text.slice(start, at);
+        cmd.docs.push(quoted ? body : body.replace(/\\([$`\\])/g, '$1'));
+        if (!quoted) textWithCommands(body);
+        break;
+      }
+    }
+  }
+
+  /** Skips the pattern in front of a branch of `case`; `esac` is left to be read as a word. */
+  function casePattern() {
+    for (;;) {
+      if (isSpace(text[i]) || text[i] === '\n') i++;
+      else if (text[i] === '#') { const eol = text.indexOf('\n', i); i = eol < 0 ? text.length : eol; }
+      else break;
+    }
+    if (/^esac(?!\w)/.test(text.slice(i, i + 5))) return;
+    if (text[i] === '(') i++;
+    for (; text[i] !== ')';) {
+      if (isSpace(text[i]) || text[i] === '|') { i++; continue; }
+      const start = i;
+      word();
+      if (i === start) unreadable('case');
+    }
+    i++;
+  }
+  /** Takes `timeout 5`, `env X=1` and the like, and PowerShell's `$x =`, off the front of a command. */
+  function withoutPrefix(cmd) {
+    const set = ps && /^(?:\[[\w.]+\])?\$[\w:]+(?:\+?=([^]*))?$/.exec(cmd.words[0]?.text ?? '');
+    if (set && (set[1] !== undefined || cmd.words[1]?.text === '=')) {
+      cmd.words.splice(0, set[1] === undefined ? 2 : 1, ...(set[1] ? [{ ...cmd.words[0], text: set[1], expands: false }] : []));
+      cmd.sets = true;
+    }
+    let k = 0;
+    while (!ps && k < cmd.words.length && PREFIXES.has(programName(cmd.words[k]))) {
+      const withValue = PREFIXES.get(programName(cmd.words[k]));
+      for (k++; /^(-|\d|\w+=)/.test(cmd.words[k]?.text ?? ''); k++) {
+        const t = cmd.words[k].text;
+        if (/^\w+=/.test(t)) cmd.values.push(cmd.words[k]);
+        else if (/^-\w+$/.test(t) && [...t].findIndex((o, n) => n && withValue.includes(o)) === t.length - 1) k++;
+        else if (LONG_WITH_VALUE.test(t)) k++;
+      }
+    }
+    if (k) Object.assign(cmd, { words: cmd.words.slice(k), top: false });
+    return cmd;
+  }
+
+  /** Reads commands up to `close`, the end of the text without one; `piped` tells of the first command. */
+  function list(close, piped = false) {
+    const top = !close && depth === 0;
+    let cmd;
+    const fresh = () => { cmd = { words: [], values: [], docs: [], writes: [], reads: [], piped, pipes: false, top, nested: !top }; piped = false; };
+    const isEmpty = () => !cmd.words.length && !cmd.values.length;
+    const endCommand = () => { if (!isEmpty() || cmd.writes.length) commands.push(withoutPrefix(cmd)); fresh(); };
+    const group = end => { i++; nest(() => list(end, cmd.piped)); };
+    fresh();
+    for (;;) {
+      const c = text[i];
+      if (c === undefined) {
+        if (close || docsToCome.length) unreadable(close ?? '<<');
+        endCommand();
+        return;
+      }
+      if (isSpace(c) || (ps && c === ',')) { i++; continue; }
+      if (c === escape && /^\r?\n/.test(text.slice(i + 1, i + 3))) { i = text.indexOf('\n', i) + 1; continue; }
+      if (c === '\n') {
+        i++;
+        takeDocs();
+        piped = cmd.piped && isEmpty();   // `a |` goes on in the next line
+        endCommand();
+        continue;
+      }
+      if (c === '#' && !dos) { const eol = text.indexOf('\n', i); i = eol < 0 ? text.length : eol; continue; }
+      if (ps && !dos && text.startsWith('<#', i)) { const end = text.indexOf('#>', i); if (end < 0) unreadable('<#'); i = end + 2; continue; }
+      if (c === ')' || (c === '}' && (ps || (isEmpty() && /^\}(?![^\s;&|)<>])/.test(text.slice(i, i + 2)))))) {
+        if (c !== close) unreadable(c);
+        i++;
+        endCommand();
+        return;
+      }
+      const parameters = !ps && c === '(' && cmd.words.length === 1 && /^\(\s*\)/.exec(text.slice(i, i + 20));
+      if (parameters) { i += parameters[0].length; fresh(); continue; }   // `f() { … }`: its body is read like any command
+      const sum = isEmpty() && c === '(' && arithmetic(i);
+      if (sum) { i = sum; continue; }
+      if (ps && c === '(') {   // `node (Join-Path $PWD 'x') …`: a word that is computed
+        const w = { text: '', expands: true, bare: true }, start = i++;
+        substitution(w, start);
+        cmd.words.push(w);
+        continue;
+      }
+      if (c === '(') { group(')'); continue; }
+      if (c === '{' && (ps || (isEmpty() && /\s/.test(text[i + 1] ?? '')))) { group('}'); continue; }
+      if (!ps && c === ';' && /^;[;&]/.test(text.slice(i, i + 2))) { i += text.startsWith(';;&', i) ? 3 : 2; endCommand(); casePattern(); continue; }
+      if (c === ';' || c === '|' || (c === '&' && (ps || text[i + 1] !== '>'))) {
+        const pipe = c === '|' && text[i + 1] !== '|';
+        i += pipe ? (!ps && text[i + 1] === '&' ? 2 : 1) : text[i + 1] === c ? 2 : 1;
+        cmd.pipes = piped = pipe;
+        endCommand();
+        continue;
+      }
+      const redirection = /[<>&*\d]/.test(c) && /^(?:\d*|&|\*)(<<<|<<-?|<>|<&|>&|>>|>\||<(?!\()|>(?!\())/.exec(text.slice(i, i + 20));
+      if (redirection) {
+        const op = redirection[1];
+        i += redirection[0].length;
+        while (isSpace(text[i])) i++;
+        const start = i, target = word();
+        if (op === '<<<') cmd.words.push(target);
+        else if (op.startsWith('<<') && !ps) docsToCome.push({ cmd, end: target.text, quoted: !target.bare, tabs: op === '<<-' });
+        else (op.startsWith('<') ? cmd.reads : cmd.writes).push(target);
+        if (i === start && i < text.length && !'\n&'.includes(text[i])) unreadable(op);
+        continue;
+      }
+      const start = i, w = word();
+      if (i === start) unreadable(c);   // an operator that is none here, such as `>(` in PowerShell
+      if (!ps && w.text === 'in' && cmd.words[0]?.text === 'case') { fresh(); casePattern(); continue; }
+      if (!ps && isEmpty() && w.bare && w.text === 'function') {   // `function f { … }`
+        while (isSpace(text[i])) i++;
+        word();
+        i += /^\s*(\(\s*\))?\s*/.exec(text.slice(i, i + 50))[0].length;
+        continue;
+      }
+      if (!isEmpty()) {
+        if (!cmd.words.length && !ps && w.bare && /^\w+\+?=/.test(w.text)) cmd.values.push(w);
+        else cmd.words.push(w);
+      } else if (!ps && /^[A-Za-z_]\w*(\[[^\]]*\])?\+?=/.test(w.text)) cmd.values.push(w);
+      else if (!(w.bare && SHELL_KEYWORDS.has(w.text))) cmd.words.push(w);
+    }
+  }
+  if (depth > MAX_NESTING) unreadable('nesting');
+  if (!asText) list(null);
+  else {
+    while (i < text.length) {
+      if (text[i] === escape) i += 2;
+      else if (text[i] === '$') dollar({ text: '' }, true);
+      else if (text[i] === '`') backticks({ text: '' });
+      else i++;
+    }
+  }
+  return commands;
+}
+
+/** What a shell gets to run: the text, the dialect to read it in, and its other words. Null when it is no such text. */
+function shellText(cmd) {
+  const program = programOf(cmd), rest = cmd.words.slice(1).map(w => w.text);
+  if (program === 'eval') return { text: rest.join(' '), dialect: 'bash', others: [] };
+  if (program === 'iex' || program === 'invoke-expression') return { text: rest.join(' '), dialect: 'powershell', others: [] };
+  const isPowershell = program === 'powershell' || program === 'pwsh';
+  const flag = program === 'cmd' ? /^\/{1,2}[ck]$/i : isPowershell ? /^-c(o(m(m(a(nd?)?)?)?)?)?$/i : /^-[a-z]*c[a-z]*$/i;
+  const at = rest.findIndex(w => flag.test(w));
+  if (at < 0) return cmd.docs.length ? { text: cmd.docs.join('\n'), dialect: 'bash', others: rest } : null;
+  const after = rest.slice(at + 1);
+  if (program === 'cmd') return { text: after.join(' ').replaceAll('^', ''), dialect: 'cmd', others: [] };
+  if (isPowershell) return { text: after.join(' '), dialect: 'powershell', others: [] };
+  const k = after.findIndex(w => !w.startsWith('-'));
+  return { text: after[k] ?? '', dialect: 'bash', others: [...after.slice(k + 1), ...cmd.docs] };
+}
+function onlyTakesText({ words, pipes }) {
+  const program = programOf({ words });
+  // `rg --pre <command>` and `git grep -O<pager>` run the value.
+  if (words.some(w => /^(-O|--open-files-in-pager|--pre$|--pre=)/.test(w.text))) return false;
+  if (TEXT_PROGRAMS.has(program)) return true;
+  if (pipes && words.length === 1 && !words[0].bare && !words[0].expands && /\s/.test(words[0].text)) return true;   // PowerShell's `'text' | …`
+  if ((program === 'sed' || program === 'awk') && ADJACENT.test(words.map(w => w.text).join(' '))) return false;
+  // A script in a file may do anything.
+  if ((program === 'sed' || program === 'awk') && words.some(w => /^(-[a-zA-Z]*f|--file(=|$))/.test(w.text))) return false;
+  if (program === 'sed') return !words.some(w => /(^|[^a-zA-Z_])[gpiImM\d]*e[gpiImMw\d]*(\s|;|\}|$)/.test(w.text));   // `s/a/b/e` and `1e ls` run commands
+  if (program === 'awk') {   // `print | "sh"`, but not `"a|b"`, `/a|b/`, `||` and `-F'|'`; in `1/2` no pattern starts
+    const code = words.filter((w, k) => k > 0 && !w.text.startsWith('-F') && words[k - 1].text !== '-F').map(w => w.text.replace(/"[^"]*"|(?<![\w)\]]\s*)\/[^/\n]*\/|\|\|/g, ''));
+    return !code.some(t => /system|getline|\|/.test(t));
+  }
+  if (program === 'xargs') {
+    const at = words.findIndex((w, k) => k > 0 && !w.text.startsWith('-') && !/^-[a-zA-Z]*[InPdLsE]$/.test(words[k - 1].text));
+    return at < 0 || FILE_PROGRAMS.has(programName(words[at])) || onlyTakesText({ words: words.slice(at) });
+  }
+  if (!Object.hasOwn(TEXT_SUBCOMMANDS, program)) return false;
+  let k = 1;
+  while (words[k]?.text.startsWith('-')) k += /^-[Cc]$/.test(words[k].text) ? 2 : 1;
+  // `git -c core.editor='…' commit` runs the value.
+  return TEXT_SUBCOMMANDS[program].includes(words[k]?.text) && !words.slice(1, k).some(w => namedCommand(w.text));
+}
+/** Is the word at `k` the script that the command runs: its program, or the first argument of `node`? */
+const isScript = ({ words }, k) => k === 0 || (() => {
+  let j = k - 1;
+  while (j > 0 && words[j].text.startsWith('-')) j--;
+  return programName(words[j]) === 'node';
+})();
+/**
+ * The human-only command that one simple command of a line runs or may run, or null. The first rule that fits
+ * decides. `line` tells of the whole line: `stays(cmd)`, whether the output of a command goes nowhere; `runsText()`,
+ * whether something in it may run what a command writes; `startsWritten(cmd)`, whether it starts a file that the
+ * line writes; `feeds()`, a human-only command in what can reach a variable; `anywhere()`, one in any place.
+ */
+function humanCommandOf(cmd, line, depth) {
+  const { words, docs, values } = cmd, texts = words.map(w => w.text);
+  const assigned = values.map(w => namedCommand(literal(w))).find(Boolean);
+  if (assigned) return assigned;
+  if (onlyTakesText(cmd)) return !line.stays(cmd) && line.runsText(null, SEARCHES.has(programOf(cmd))) ? namedCommand([...texts, ...docs].join(' ')) : null;
+  if (line.startsWritten(cmd) && texts.some(t => HUMAN_COMMANDS.includes(t))) return texts.find(t => HUMAN_COMMANDS.includes(t));
+  const shell = words.findIndex(w => SHELLS.has(programName(w)));   // `find . -exec bash -c "…"` too
+  const run = shell >= 0 && shellText({ words: words.slice(shell), docs });
+  if (run) {
+    const outer = { ...line, runsText: (_, isSearch) => line.runsText(cmd, isSearch) };
+    return readLine(run.text, run.dialect, depth + 1, outer).human ?? namedCommand([...texts.slice(0, shell), ...run.others].join(' '));
+  }
+  let isOther = false;
+  for (let k = words.findIndex(isCli); k >= 0 && k < words.length; k++) {
+    if (!isCli(words[k])) continue;
+    const next = words[k + 1];
+    if (HUMAN_COMMANDS.includes(next?.text)) return next.text;
+    const isFilledIn = !next || next.expands || next.text === '{}' || texts.includes(`-I${next.text}`) || texts[texts.indexOf('-I') + 1] === next.text;
+    if (texts.includes('xargs') && isFilledIn) return line.anywhere();
+    if (next?.expands) return (ANY_HUMAN.exec(next.text) ?? ANY_HUMAN.exec(next.text.replace(/[{},]/g, '')))?.[0] ?? line.feeds();   // `appro{ve,}`
+    if (isScript(cmd, k)) isOther = true;   // another command of the CLI; what follows is its text
+    if (isOther && (k === 0 || programOf(cmd) === 'node')) break;   // `find` can run a second one
+  }
+  if (isOther) return null;
+  // `$SPEC approve 1`: the line holds the CLI's name somewhere, so the variable may stand for it.
+  const afterVariable = words.find((w, k) => k > 0 && words[k - 1].expands && HUMAN_COMMANDS.includes(w.text));
+  // In the source of a substitution only the command right behind the CLI counts: its commands are judged on their own.
+  return afterVariable?.text ?? namedCommand([...words.map(literal), ...docs].join(' ')) ?? ADJACENT.exec(texts.join(' '))?.[1] ?? null;
+}
+/** What the rules ask about a line with these commands; `outer` is the line whose text this one is. */
+function lineFacts(text, commands, outer) {
+  const writes = c => [...c.writes, ...(WRITERS.has(programOf(c)) ? c.words.slice(1) : [])];
+  const written = new Set(commands.flatMap(writes).map(lastPart).filter(f => !/^(\d+|-|null|\.*)$/.test(f)));
+  /** Does it start one of the files that the line writes? In `node check.mjs x.md` only the first file is started. */
+  const startsWritten = (c, files = written) => {
+    if (!files.size || onlyTakesText(c) || FILE_PROGRAMS.has(programOf(c))) return false;
+    const isShell = SHELLS.has(programOf(c)) || ['source', '.'].includes(programOf(c)), isWritten = w => files.has(lastPart(w));
+    const args = c.words.filter(w => !w.text.startsWith('-')), k = args.findIndex(w => isWritten(w) && (isShell || !DOCUMENT.test(lastPart(w))));
+    return c.reads.some(isWritten) || (k >= 0 && !args.slice(1, k).some(w => /\.\w+$/.test(w.text))) || (isShell && c.words.some(w => w.expands));
+  };
+  const reads = c => ['read', 'mapfile', 'readarray'].includes(programOf(c));
+  const getsText = c => c.piped || [...c.words, ...c.reads].some(w => w.text.startsWith('<('));
+  const runsInput = c => getsText(c) && !onlyTakesText(c) && !reads(c) && !c.words.some((w, k) => isCli(w) && isScript(c, k));
+  // A variable that gets text can be run: `$x`, `eval "$x"`, `ssh host "$x"`.
+  const setsVariable = commands.some(c => c.sets || reads(c) || c.values.some(v => v.sources) || (programOf(c) === 'printf' && c.words[1]?.text === '-v'));
+  const takesCode = w => SHELLS.has(programName(w)) || programName(w) === 'ssh';
+  const runsVariable = c => c.words[0]?.sources || (setsVariable && (c.words[0]?.expands || (c.words.some(w => w.expands) && c.words.some(takesCode))));
+  const runners = commands.filter(c => runsInput(c) || startsWritten(c) || runsVariable(c));
+  const searchRunners = runners.filter(c => startsWritten(c) || runsVariable(c) || ['source', '.'].includes(programOf(c)) || c.words.some(w => takesCode(w) || programName(w) === 'xargs'));
+  const loopSends = commands.some(c => ['done', 'fi', 'esac'].includes(programOf(c)) && (c.pipes || c.writes.length));
+  const once = find => { let found; return () => (found === undefined ? (found = find() ?? null) : found); };
+  // What can reach a variable: assignments, the words of `for`, and text that is piped into `read` or `xargs`.
+  const reaches = c => (onlyTakesText(c) ? c.pipes && (runners.length > 0 || setsVariable) : !c.words.some(isCli));
+  const reaching = c => [...(reaches(c) ? [...c.words.map(w => w.text), ...c.docs] : []), ...c.values.map(w => w.text)];
+  const fed = once(() => commands.flatMap(reaching).map(t => HUMAN_ONLY.exec(t)?.[1]).find(Boolean));
+  const named = once(() => (HUMAN_ONLY.exec(text) ?? HUMAN_ONLY.exec(unquoted(text)))?.[1]);
+  return {
+    startsWritten,
+    // A commit's text goes nowhere even where its output does, unless that is piped on.
+    stays: c => !c.pipes && (Object.hasOwn(TEXT_SUBCOMMANDS, programOf(c))
+      || !(c.nested || c.writes.length || loopSends || WRITERS.has(programOf(c)) || c.words[1]?.text === '-v')),
+    starts: files => commands.some(c => startsWritten(c, files)) || (outer?.starts(files) ?? false),
+    runsText: (except, isSearch) => (isSearch ? searchRunners : runners).some(c => c !== except)
+      || (outer !== null && (outer.runsText(null, isSearch) || (written.size > 0 && outer.starts(written)))),
+    feeds: () => fed() ?? outer?.feeds() ?? null,
+    anywhere: () => named() ?? outer?.anywhere() ?? null,
+  };
+}
+/** What a line runs: `human`, a human-only command or null, and its `commands`, null when it cannot be read. */
+export function readLine(line, dialect, depth = 0, outer = null) {
+  // The text for a shell is always read: a variable of the outer line may stand for the CLI there.
+  if (!outer && !/spec\.mjs/i.test(unquoted(line))) return { human: null, commands: [] };
+  try {
+    const commands = readShell(line, dialect, depth), facts = lineFacts(line, commands, outer);
+    for (const c of commands) {
+      const human = humanCommandOf(c, facts, depth);
+      if (human) return { human, commands };
+    }
+    return { human: null, commands };
+  } catch {
+    return { human: outer ? outer.anywhere() : namedCommand(line), commands: null };
+  }
+}
+/** The ids that a readable line switches to autopilot with a plain command of its own. */
+export function autopilotIds(commands) {
+  return (commands ?? []).filter(c => c.top).flatMap(cmd => {
+    const at = cmd.words.findIndex(isCli);
+    if (at < 0 || !isScript(cmd, at) || (at > 0 && programOf(cmd) !== 'node')) return [];
+    const [name, id, on] = cmd.words.slice(at + 1);
+    return name?.text === 'autopilot' && on?.text === 'on' && ![name, id, on].some(w => w.expands) ? [id.text] : [];
+  });
+}
+
+// --- hooks: ticking and advancing in one line (SPEC-0177) ------------------------------------------
+// The requester follows the boxes of tasks.md live. Ticked in the line that runs `advance`, they are news of the past.
+// This knows the plain ways to tick a box, and no more: it guards a habit, so what it does not recognise is allowed.
+
+const TICKED = /\[x\\?\]/i;   // also as a `sed` expression writes it: `\[x\]`
+/** The commands of a line with those in the text for a shell (`bash -c "…"`). Throws when such a text cannot be read. */
+function withShellTexts(commands, depth = 1) {
+  return commands.flatMap(cmd => {
+    const shell = onlyTakesText(cmd) ? -1 : cmd.words.findIndex(w => SHELLS.has(programName(w)));
+    const run = shell >= 0 && shellText({ words: cmd.words.slice(shell), docs: cmd.docs });
+    return run ? [cmd, ...withShellTexts(readShell(run.text, run.dialect, depth), depth + 1)] : [cmd];
+  });
+}
+/** Does the command run `advance` of the CLI, or of a variable or a function of the line that may stand for it? */
+function runsAdvance(cmd, line) {
+  const { words } = cmd, k = words.findIndex(w => w.text === 'advance'), before = words[k - 1];
+  if (k < 1 || onlyTakesText(cmd) || !isScript(cmd, k - 1)) return false;
+  return isCli(before) || before.expands || (k === 1 && /^[\w-]+$/.test(before.text) && new RegExp(`function\\s+${before.text}(?![\\w-])|(?<![\\w-])${before.text}\\s*\\(\\s*\\)`).test(line));
+}
+/** Does a path, or a substitution such as `$(ls …/tasks.md | head -1)`, end in the tasks.md of a ticket? One in another absolute folder is a copy. */
+function isTasksPath(text) {
+  const path = /^["']?(\$\(|`)/.test(text) ? text.replace(/\s*(\||\d?>).*$/s, '') : /\s\S/.test(text) ? '' : text;
+  return /(?<![\w-])tasks\.md["'`)\s]*$/i.test(path) && (!/^["']?(\/|~|[a-z]:)/i.test(path) || /specs[\\/]/i.test(path));
+}
+/** Is the word a tasks.md, or a variable set to one: last by a command in `before`, else anywhere (`$t = …`)? */
+function isTasksFile(word, line, before) {
+  const name = /^\$\{?(\w+)\}?$/.exec(word.text)?.[1];
+  if (!name) return isTasksPath(word.text);
+  const set = before.flatMap(({ values, words }) => {
+    if (words[0]?.text === 'for' && words[1]?.text === name) return [words.slice(3).map(w => w.text)];
+    return values.filter(v => v.text.startsWith(`${name}=`)).map(v => [v.text.slice(name.length + 1)]);
+  }).at(-1);
+  if (set) return set.some(isTasksPath);
+  // The last word of the value, as in `$f = Join-Path $d 'tasks.md'` or `$f = (Get-Item …/tasks.md).FullName`.
+  return [...line.matchAll(new RegExp(`\\$${name}\\s*(?:=|in\\s)\\s*([^;\\n&]*)`, 'g'))].some(m => isTasksPath(m[1].trim().replace(/\)\.\w+$/, '').split(/\s+/).at(-1)));
+}
+/** Does a `sed` or `perl` expression replace something by a ticked box that was none? */
+const replacesByTick = text => [/(?<![a-z])s([^\w\s\\'"])((?:\\.|(?!\1)[^\\\n])*)\1((?:\\.|(?!\1)[^\\\n])*)\1/gi, /(?<![a-z])s(\{)((?:\\.|[^\\{}\n])*)\}\s*\{((?:\\.|[^\\{}\n])*)\}/gi]
+  .some(form => [...text.matchAll(form)].some(m => TICKED.test(m[3]) && !TICKED.test(m[2])));
+/** Does an open box stand before a ticked one, as in `replace('[ ]', '[x]')`? The other way round it is unticking. */
+const turnsToTick = text => TICKED.test(text.slice(text.search(/\[ \\?\]|$/)));
+/** Does a Python or Node script write a ticked box? One that it only asks about, prints or mentions in a comment does not count. */
+function scriptTicks(script) {
+  const asks = /\b(count|split|index|find|findall|finditer|search|match|test|includes|startswith|compile)\(\s*[rfbu]*(['"/])(?:\\.|(?!\2)[^\\\n])*\2|[=!]=\s*[rfbu]*(['"])[^'"\n]{0,200}\3|(['"])[^'"\n]{0,200}\4\s+(not\s+)?in\b|\b(print|console\.log)\([^\n;]*|(?<=^|\s)(#|\/\/)\s[^\n]*/gim;
+  const rest = script.replace(asks, m => (TICKED.test(m) ? ' ' : m)).replace(/\bstd(out|err)\.write/g, ' ');
+  const text = /write\w*\(([^\n'"`]{0,200},|['"][^\n'"]{0,200}['"],)?\s*[rfbu]*['"`]/i.exec(rest);
+  return /write/i.test(rest) && (turnsToTick(rest) || (text !== null && /[-*] \[x\] \*\*T-/i.test(rest.slice(text.index))));
+}
+/** Does the command at `at` of a line write a ticked box to a tasks.md? */
+function ticksBox(commands, at, line) {
+  const cmd = commands[at], program = programOf(cmd), args = cmd.words.slice(1), texts = args.map(w => w.text);
+  const isTasks = w => w !== undefined && isTasksFile(w, line, commands.slice(0, at)), isEditor = c => /^(sed|perl)$/.test(programOf(c));
+  if (isEditor(cmd) && texts.some(t => /^(-[\dEalnprswz]*i|--in-place)/.test(t)) && texts.some(replacesByTick) && args.some(isTasks)) return true;
+  if (/^(python[\d.]*|node)$/.test(program)) {
+    const script = [...texts, ...cmd.docs].join('\n');
+    const names = () => [...new Set(script.match(/\$\{?\w+\}?/g))].map(text => ({ text }));
+    return scriptTicks(script) && (/tasks\.md/i.test(script) || [...args, ...names()].some(isTasks));
+  }
+  const named = args.findIndex(w => /^-(path|filepath|literalpath)$/i.test(w.text)) + 1;
+  const path = named ? args[named] : args.find((w, k) => !w.text.startsWith('-') && !/^-(encoding|value|inputobject|width)$/i.test(texts[k - 1]));
+  const isCmdlet = /^(set|add)-content$|^out-file$/.test(program);
+  if (![...cmd.writes, ...(program === 'tee' ? args : isCmdlet ? [path] : [])].some(isTasks)) return false;
+  // PowerShell's `-replace` and `.Replace(…)` may stand in the pipe, in an argument or in a variable set before.
+  if (isCmdlet && /replace/i.test(line) && turnsToTick(line)) return true;
+  // Else the text that the command writes itself, or the one before it in the pipe.
+  return [cmd, ...(cmd.piped && commands[at - 1]?.pipes ? [commands[at - 1]] : [])].some(c => {
+    const words = c.words.map(literal);
+    if (words.some(t => /^-c?replace$/i.test(t))) return false;
+    return isEditor(c) ? words.some(replacesByTick) : [...words, ...c.docs].some(t => /^\s*[-*] \[x\]/im.test(t.replaceAll('\\n', '\n')));
+  });
+}
+/** Does a line tick a box and advance a ticket? One whose `commands` cannot be read (null) counts as harmless. */
+export function ticksAndAdvances(line, commands) {
+  if (!commands || !TICKED.test(line) || !/tasks\.md/i.test(line)) return false;
+  try {
+    const all = withShellTexts(commands);
+    return all.some(c => runsAdvance(c, line)) && all.some((_, k) => ticksBox(all, k, line));
+  } catch (e) {
+    if (!/^unreadable/.test(e.message)) throw e;
+    return false;
+  }
+}
+
+/** The rules that protect the workflow's own files in every repository. */
+function applyProcessRules(rel, autopilot) {
+  if (/^specs\/(changes|archive)\/[^/]+\/ticket\.md$/i.test(rel)) {
+    deny(`ticket.md belongs to the requester and the spec CLI. Use \`${CLI} set|note|block|reopen …\` to change ticket state.`);
+  }
+  if (/^specs\/(changes|archive)\/[^/]+\/evidence\//i.test(rel)) deny('evidence/ is written only by the spec CLI (`spec verify`, and `spec step` for the progress).');
+  if (/^specs\/(changes|archive)\/[^/]+\/\.autopilot\.json$/i.test(rel)) {
+    deny(`.autopilot.json is the hooks' own state. Use \`${CLI} autopilot <id> on|off\` to change which session a ticket holds.`);
+  }
+  if (autopilot.length && /^specs\/(policies|tools|templates)\/|^specs\/config\.json$/i.test(rel)) {
+    deny(`Policies, templates, tooling and gate config cannot change while ${autopilot[0].id} is on autopilot. If a policy is wrong, block the ticket and explain why.`);
+  }
+}
+
 async function hookPreTool() {
   const input = await stdinJson();
   const ti = input.tool_input || {};
@@ -1588,18 +2755,22 @@ async function hookPreTool() {
   const autopilot = activeTickets().filter(t => t.meta.autopilot && !['done', 'blocked'].includes(t.meta.status));
 
   if (typeof ti.command === 'string') {
-    const human = ti.command.match(/spec\.mjs["']?\s+(approve|withdraw|request-changes)\b/);
+    const { human, commands } = readLine(ti.command, input.tool_name === 'PowerShell' ? 'powershell' : 'bash');
     if (human) {
       deny({
         approve: 'Approvals are a human gate. Do not run `spec approve`; ask the requester to review and run it in their own terminal.',
         withdraw: "Withdrawing a ticket is the requester's decision. Do not run `spec withdraw`; block the ticket with the reason and ask the requester.",
         'request-changes': "Requesting changes is the requester's action. Do not run `spec request-changes`; to rework a document that awaits approval, edit it and run `spec advance` again.",
-      }[human[1]]);
+      }[human]);
+    }
+    if (ticksAndAdvances(ti.command, commands)) {
+      deny('This line ticks a box in tasks.md and runs `spec advance`; nothing of it ran. The requester follows the boxes live. '
+        + 'Tick each task in a call of its own as soon as its verify check passes, and run `spec advance` in a later call.');
     }
     // `autopilot <id> on` from an agent: note the session, so that the command binds the ticket to
     // it (SPEC-0157). An input without a session id cannot claim, and clears an older claim.
-    for (const m of ti.command.matchAll(/spec\.mjs["']?\s+autopilot\s+["']?([^\s"']+)["']?\s+["']?on\b/g)) {
-      const hits = findTickets(m[1], activeTickets());
+    for (const id of autopilotIds(commands)) {
+      const hits = findTickets(id, activeTickets());
       if (hits.length !== 1) continue;
       const state = autopilotState(hits[0]);
       if (sid) state.claim = { session: sid, at: Date.now() }; else delete state.claim;
@@ -1609,8 +2780,14 @@ async function hookPreTool() {
   }
   const fp = ti.file_path || ti.notebook_path;
   if (!fp) return;
-  const rel = path.relative(ROOT, path.resolve(ROOT, fp)).replace(/\\/g, '/');
-  if (rel.startsWith('..') || path.isAbsolute(rel)) return;
+  const full = path.resolve(ROOT, fp);
+  const rel = path.relative(ROOT, full).replace(/\\/g, '/');
+  const outside = p => p.startsWith('..') || path.isAbsolute(p);
+  // The process rules ignore case, as the file systems of Windows and macOS do; there the checkout itself
+  // can be spelled another way too (SPEC-0165).
+  const own = outside(rel) ? path.relative(ROOT.toLowerCase(), full.toLowerCase()).replace(/\\/g, '/') : rel;
+  if (!outside(own)) applyProcessRules(own, autopilot);
+  if (outside(rel)) return;
 
   // `early` rules apply only while an autopilot ticket is before its plan gate, and only inside that
   // ticket's module folders (SPEC-0112), so parallel tickets in other modules are not blocked. A
@@ -1632,17 +2809,6 @@ async function hookPreTool() {
   };
   applyRules(projectRules.filter(r => !r.early));
 
-  // The process rules hold in every repository.
-  if (/^specs\/(changes|archive)\/[^/]+\/ticket\.md$/.test(rel)) {
-    deny(`ticket.md belongs to the requester and the spec CLI. Use \`${CLI} set|note|block|reopen …\` to change ticket state.`);
-  }
-  if (/^specs\/(changes|archive)\/[^/]+\/evidence\//.test(rel)) deny('evidence/ is written only by the spec CLI (`spec verify`, and `spec step` for the progress).');
-  if (/^specs\/(changes|archive)\/[^/]+\/\.autopilot\.json$/.test(rel)) {
-    deny(`.autopilot.json is the hooks' own state. Use \`${CLI} autopilot <id> on|off\` to change which session a ticket holds.`);
-  }
-  if (autopilot.length && /^specs\/(policies|tools|templates)\/|^specs\/config\.json$/.test(rel)) {
-    deny(`Policies, templates, tooling and gate config cannot change while ${autopilot[0].id} is on autopilot. If a policy is wrong, block the ticket and explain why.`);
-  }
   if (early) applyRules(projectRules.filter(r => r.early));
 }
 
@@ -1686,7 +2852,9 @@ const HELP = `${CONFIG.project ? `${CONFIG.project} ` : ''}spec workflow — ${C
   new "<title>" [--type T] [--goal "..."] [--modules a,b] [--slug s]   create a ticket from the templates
   list [--all] [--json]                list tickets (--all includes the archive)
   status [id] [--json]                 details, current gate result and next step
-  gate [id] [stage] [--json]           run a stage gate without advancing
+  stats [id…] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--tickets] [--json]
+                                       process metrics from the ticket logs and evidence (reads only)
+  gate [id] [stage] [--json] [--base ref]   run a stage gate without advancing
        [--draft <file>]                gate <file> (e.g. proposal.md) as read from stdin; nothing is written
   advance [id]                         run the current gate; move to the next stage if it passes
   approve [id] [stage] [--by name]     human only: record approval, then advance
@@ -1699,29 +2867,36 @@ const HELP = `${CONFIG.project ? `${CONFIG.project} ` : ''}spec workflow — ${C
   set <id> <${SETTABLE.join('|')}> <value>
   note <id> "<text>"                   append to the ticket log
   check [--all] [--base ref]           policy rules on changes since the base branch (or all files)
-  verify [id]                          policy check + module verify commands → evidence/last-run.json
-  step <id> <trace|policy|review|write-up> ["note"]   announce the agent's verify step (shown by status)
+  verify [id] [--all] [--no-wait]      policy check + module verify commands → evidence/last-run.json; waits for
+                                       a module another run is using (--no-wait: exit 4 instead)
+  step <id> <${Object.keys(STEP_LABELS).join('|')}> ["note"]
+                                       announce the agent's verify step (shown by status)
   archive [id]                         move a done ticket to specs/archive
   ci [--base ref]                      policy check + re-check passed gates of all tickets
   hook pre-tool|stop                   Claude Code hooks (read JSON on stdin)
   install <repo> [--prefix XX] [--project "Name"]
                                        copy this workflow's engine, templates, skills and hooks into
-                                       another git repository; its own config and policies are kept
-  install <repo> --check               exit 1 when the repository's copy of the engine differs
+                                       another git repository, and add its ignore lines to .gitignore;
+                                       its own config and policies are kept
+  install <repo> --check               exit 1 when the repository's copy of the engine differs or an
+                                       ignore line is missing
 
 Free text (a reason, feedback, a note, a set value) is stored as written: a --word in it is text,
 except --by <name> of request-changes, which names the requester.
 
-Stages: ${STAGES.join(' → ')}   Exit codes: 0 ok, 1 gate/check failed, 3 awaiting approval`;
+Stages: ${STAGES.join(' → ')}   Exit codes: 0 ok, 1 gate/check failed, 3 awaiting approval, 4 verify not started (--no-wait)`;
 
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const { args, opts } = parseArgs(rest, TEXT_COMMANDS.get(cmd));
+  // These take no value: in `verify --no-wait 3` the 3 is the ticket.
+  for (const flag of { verify: ['all', 'no-wait'], stats: ['tickets', 'json'] }[cmd] ?? []) if (typeof opts[flag] === 'string') { args.unshift(opts[flag]); opts[flag] = true; }
   const ticket = (i = 0) => resolveTicket(args[i], { includeArchive: cmd === 'status' });
   switch (cmd) {
     case 'new': return cmdNew(args, opts);
     case 'list': return cmdList(opts);
     case 'status': return cmdStatus(ticket(), opts);
+    case 'stats': return cmdStats(args, opts);
     case 'gate': return cmdGate(resolveTicket(STAGES.includes(args[0]) ? undefined : args[0]), STAGES.includes(args[0]) ? args[0] : args[1], opts);
     case 'advance': return cmdAdvance(ticket());
     case 'approve': return cmdApprove(resolveTicket(STAGES.includes(args[0]) ? undefined : args[0]), STAGES.includes(args[0]) ? args[0] : args[1], opts);
@@ -1757,4 +2932,5 @@ async function main() {
   }
 }
 
-await main();
+// The tests import the functions above without running a command.
+if (process.argv[1] && fs.realpathSync.native(process.argv[1]) === fs.realpathSync.native(fileURLToPath(import.meta.url))) await main();

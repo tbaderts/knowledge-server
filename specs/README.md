@@ -35,6 +35,7 @@ specs/
 │   └── rules.json                machine-checkable rules behind those policies
 ├── templates/                    ticket, proposal, design, tasks, verification
 ├── tools/spec.mjs                CLI, gates and hooks
+├── tools/reviewer-eval.mjs       oms only: how many seeded defects the reviewer finds (cases in evals/)
 ├── changes/<PREFIX>-NNNN-slug/   active tickets (oms: SPEC-, developer-cockpit: DC-, knowledge-server: KS-)
 └── archive/<PREFIX>-NNNN-slug/   finished tickets (the decision record)
 
@@ -64,7 +65,7 @@ node specs/tools/spec.mjs approve SPEC-0003        # humans only, the hook block
 node specs/tools/spec.mjs request-changes SPEC-0003 "Split AC-2"         # humans only: send it back
 node specs/tools/spec.mjs withdraw SPEC-0028 "Superseded by SPEC-0039"   # humans only
 node specs/tools/spec.mjs check --all              # audit the whole repo against rules.json
-node specs/tools/spec.mjs step SPEC-0003 review "second round"   # agent: the verify step it is on
+node specs/tools/spec.mjs step SPEC-0003 acceptance-review "second round"   # agent: the verify step it is on
 node specs/tools/spec.mjs verify SPEC-0003 --all   # run every module again, reusing none
 ```
 
@@ -114,60 +115,96 @@ in the cockpit's repository.
 | `design.md` | 2 | agent | all sections; every AC in Test Strategy; every policy ruled `comply`/`n/a`/`exception` with justification |
 | `tasks.md` | 3 | agent | every task has `verify:`; every AC covered by a task |
 | *(implementation)* | — | agent | all tasks ticked; policy check on the diff passes |
-| `verification.md` | 4 | agent + reviewer | every AC PASS with evidence; every policy reviewed; fresh `evidence/last-run.json` that passed; `Verdict: GOAL MET` |
+| `verification.md` | 4 | agent + reviewer | every AC PASS with evidence; every policy reviewed; the `## Reviews` record complete; fresh `evidence/last-run.json` that passed; `Verdict: GOAL MET` |
 
 All gates also fail while any `<!-- FILL … -->` marker remains.
 
 ## How "done" is established
 
-Most automated workflows stop at "the agent says it's done". This one requires four independent
-pieces of evidence before `done`:
+Most automated workflows stop at "the agent says it's done". This one requires four kinds of
+evidence before `done`:
 
-1. **Machine evidence.** `spec verify` runs the policy rules and every affected module's build and
+1. **Reviews of the finished diff**, before the full run, so that a confirmed finding does not cost a
+   second one (SPEC-0156):
+   - the **code review** (`/code-review`) looks for correctness bugs;
+   - the **security review** (`/security-review`) is required when the diff touches a path under
+     `reviews.securityPaths` in `config.json`;
+   - the **acceptance review** is done by the `spec-reviewer` agent, with fresh context, a read-only toolset
+     and a brief to find reasons it is not done. It judges goal, ACs and policies. After a change to its
+     prompt, to the policies or to the model, `node specs/tools/reviewer-eval.mjs run` in oms measures how many
+     seeded defects it still finds (SPEC-0161; about ten reviewer sessions, gates nothing). See
+     `oms-knowledge-base/delivery/reviewer-eval.md` in oms.
+2. **Machine evidence.** `spec verify` runs the policy rules and every affected module's build and
    tests, including the consumers of a changed contract (`impacts` in `config.json`). The result
    is stored with a content fingerprint of those modules. Any later code change makes it stale and
    the gate refuses it.
-2. **Traceability.** Each AC traces from proposal → design Test Strategy → task → passing test,
+3. **Traceability.** Each AC traces from proposal → design Test Strategy → task → passing test,
    and the agent must cite the test that proves it.
-3. **Independent review.** The `spec-reviewer` agent, with fresh context, a read-only toolset and
-   a brief to find reasons it is not done, judges goal, ACs and policies.
 4. **Goal assessment.** The result is compared with the requester's original words in `ticket.md`,
    not only with the ACs the agent wrote.
 
+The reviews are recorded in `verification.md` under `## Reviews`: whether each one ran and how many
+findings it had, then one row per finding (`F-1`, …) with its source and its resolution, `fixed` or
+`rejected` with the reason. The gate refuses:
+- a missing or repeated row, and a count that differs from the listed findings;
+- a finding without an id of the form `F-1`, or with an id used twice;
+- a finding without a resolution, and a rejection without a reason;
+- `n/a` for the security review without a reason, or although a security-relevant path is changed (or the
+  changes since `baseBranch` cannot be read).
+
+It checks the record, not that a review really ran. `spec ci` still accepts a ticket that passed the gate
+with the former `## Independent Review` section. The paths are globs:
+
+```json
+"reviews": { "securityPaths": ["oms-core/src/main/java/org/example/oms/security/**"] }
+```
+
+Without the setting the security review is never required. The diff is taken against `baseBranch`,
+as in the policy check: on that branch itself, a change that is already committed does not count. So verify
+a ticket before committing it.
+`spec gate <id> verify --base <ref>` shows the result for another base, `spec advance` has no such option.
+
+The full run is not a task of the plan: a plan ends with the policy check (`spec check`).
+
 ## Following a verification
 
-A verification takes a while: `spec verify` runs every affected module's commands, and then the
-agent traces the acceptance criteria, reviews the policies, waits for the independent review and
-writes `verification.md`. `spec status <id>` shows where it is (SPEC-0154):
+A verification takes a while: the diff is reviewed, `spec verify` runs every affected module's
+commands, and then the agent traces the acceptance criteria, reviews the policies and writes
+`verification.md`. `spec status <id>` shows where it is (SPEC-0154):
 
 ```
-  verify:    running, step 1 of 5 — command 2 of 6: [oms-core] ./gradlew check, 3m12s of about 7m40s (evidence/oms-core-1.log)
+  verify:    running, step 4 of 7 — command 2 of 6: [oms-core] ./gradlew check, 3m12s of about 7m40s (evidence/oms-core-1.log)
   verify:    interrupted at command 2 of 6: [oms-core] ./gradlew check, started 14:02 UTC; the run's process is gone
-  verify:    step 4 of 5 — independent review: second round, 6m05s (run passed)
+  verify:    step 3 of 7 — acceptance review: second round, 6m05s
 ```
 
-- **Step 1** is the `spec verify` run: the policy check, then each command with its position, the
+- **Step 4** is the `spec verify` run: the policy check, then each command with its position, the
   time it has been running and how long it usually takes. The log it names can be followed with any
-  tool. *About* is the median of the newest successful runs of the same command in the same module,
-  from the tickets' `evidence/last-run.json`; a command that never ran before has no estimate.
-- **Steps 2 to 5** are the agent's: `trace` (acceptance criteria), `policy` (policy review), `review`
-  (independent review) and `write-up` (`verification.md`). The agent announces each with
-  `spec step <id> <step> ["note"]`; the line shows the step since it was announced. The step ends
+  tool. *About* is the median of the 5 latest successful executions of the same command in the same
+  module, whichever ticket they were for (SPEC-0164); a command that never ran before has no estimate.
+- **The other steps** are the agent's. Before the run: `code-review`, `security-review` (the command also
+  prints whether it is required) and `acceptance-review` (`review` is its former name and still
+  works). After it: `trace` (acceptance criteria), `policy` (policy review) and `write-up`
+  (`verification.md`). The agent announces each with `spec step <id> <step> ["note"]`; the line shows the step since it was announced. The step ends
   when the ticket leaves the verify stage (advance or reopen) or a new run starts. While the ticket
   is blocked the step is not shown, and its elapsed time, once shown again, includes the blocked
-  time. After an interrupted run, `spec step` refuses until `spec verify` has run again.
+  time. After an interrupted run, `spec step` refuses
+  the steps after the run until `spec verify` has run again; a review step ends the interrupted run.
 - A run whose process ended without finishing (killed, machine restarted) shows as `interrupted`.
-- `status --json` and `list --json` carry the same facts as `verify`: `state` (`running`,
+- `status --json` and `list --json` carry the same facts as `verify`: `state` (`queued`, `running`,
   `interrupted`, `passed`, `failed`, `none`), the step with its index and start time, the running
   `command` with `elapsedSeconds` and `expectedSeconds` (and `running`, every command running at
   that moment, when modules run side by side), the modules whose earlier result the run reuses
   (`reusedModules`), and every command of the run. That is where
   the developer cockpit can read it once DC-0012 ships; until then, follow it with `spec status`.
 - The facts live in the ticket's `evidence/progress.json`. It is local working state: ignored by
-  git (a repository that installs the engine needs `specs/*/*/evidence/progress.json` in its
-  `.gitignore`), written only by the spec CLI (`spec verify` and `spec step`, and `spec advance` and
+  git (`spec install` adds the line to a repository's `.gitignore`), written only by the spec CLI (`spec verify` and `spec step`, and `spec advance` and
   `spec reopen` when they end the agent's step), never part of the evidence fingerprint, and removed
   when the ticket is archived.
+- The durations behind *About* are in the folder `spec-verify-durations` in the repository's git directory:
+  every execution of a verify command, also a failed one, the 50 latest per command. It is local to the
+  machine and can be deleted at any time; without it the estimate comes from the tickets'
+  `evidence/last-run.json`.
 
 ## Re-running a verification
 
@@ -220,6 +257,71 @@ Which modules run:
 - A module's fingerprint is taken when its own commands end, so a file edited while other modules
   are still running makes it stale. If the engine itself fails in a module's run (a log it cannot
   write), that module fails and its commands that did not end are recorded with no exit code.
+
+## Several verifications at once
+
+`spec verify` can be started at any time: a run that would get in the way of another one waits in a queue
+(SPEC-0158).
+
+- **What a run holds.** Until its last command has ended, a run holds the modules it has to run. In the same
+  checkout no other run gets them, nor another module with the same `"lock"`. A module marked
+  `"heavy": true` is held for every worktree of the repository on this machine. In oms that is oms-core,
+  whose integration tests time out when two of them share the machine.
+- **What does not wait.** Runs that share none of this run at the same time, and a run that reuses all its
+  earlier results never queues.
+- **Order.** First come, first served: a run also waits behind an earlier run that is itself still waiting for
+  something they both need.
+- **Following it.** `spec status` shows `queued behind SPEC-0142 (oms-core), 3m12s`; `status --json` and
+  `list --json` have the state `queued`, with `queue` (`behind`, `module`) and `waitedSeconds`. After the
+  wait the run is planned again with the ticket and files as they are then; `specs/config.json` is read once,
+  when the run starts. The wait is not part of any duration;
+  `last-run.json` has it as `queuedSeconds`.
+- **`--no-wait`** exits with code 4 instead of waiting, and writes nothing.
+- **Runs that die** hold nothing: the next run goes on within 10 seconds, most of it time for a Gradle build of
+  the dead run to stop. (A task that ignores the interrupt can go on a few seconds longer.) Only when a command of the dead run is still going does the queue wait for that
+  command to end, for at most an hour.
+- **What it does not see:** a Gradle or npm run started outside `spec verify`, in a terminal or an IDE, and
+  runs in a second clone of the repository (worktrees of one clone share the queue).
+
+The queue is the folder `spec-verify-queue` in the repository's git directory, one small file per run. It
+never has to be cleaned by hand, with one rare exception: when another program got the process id of a dead
+run's command, `--no-wait` keeps exiting with 4 until a run without that option has cleaned up (within an hour).
+
+## Process metrics
+
+`spec stats` reports how the workflow performs, from the ticket logs and `evidence/last-run.json` of all tickets,
+archived ones included (SPEC-0160). It only reads. Its use is comparing two periods, before and after a change to
+a skill or to the engine:
+
+```bash
+node specs/tools/spec.mjs stats --since 2026-11-01 --until 2026-11-30
+node specs/tools/spec.mjs stats --since 2026-12-01 --json
+node specs/tools/spec.mjs stats SPEC-0151 156          # these tickets, with a line for each
+node specs/tools/spec.mjs stats --tickets              # all, with a line for each
+```
+
+`--since` and `--until` go by the ticket's `created` date, both included. Times are whole minutes (wall clock, nights
+included), command durations whole seconds. The JSON has the same numbers, and every ticket in `tickets`.
+
+- **Three clocks**, one running at a time: *work* in a stage, *awaiting approval* (from the passed gate to the
+  answer) and *blocked*. So a stage's time leaves out the wait and the blocks; a stage entered twice has the sum.
+- **Ticket lead time** is the sum of the three clocks from the first log line with a time to the last
+  `verify → done`, for tickets that are done. Time between `done` and a later reopen is not in it. The `created` line has only a date, so the time before the first logged action is missing.
+- **A stage counts** for the tickets that left it. What is still going at the end of a log is not counted, so the
+  same logs always give the same numbers.
+- **Left out** are tickets whose log has no time, or a stage change without one, or times out of order. They keep
+  their counts.
+- **Median and p90** are nearest-rank: always the value of a real ticket.
+- **Reopens by cause**, the first that applies: `review` (the reason contains `review`), `failed-verify` (the last
+  verify run since the previous reopen failed), `requested-changes` (changes were requested since the stage was
+  entered), `other`.
+- **Blocks by class**, by the word that comes first in the reason: `review` (review), `session` (session, hook denies
+  or blocks, quiet window), `environment` (disk, free space, docker, port, testcontainers, network), `decision`
+  (decision, please; or, when no other word matches, requester, maintainer, human), `other`. Before the design approval existed (SPEC-0153), a
+  design held for review was a block of class `review`; since then that time is *awaiting approval*.
+- **Causes and classes are read from free text**, so a reason that mentions a word in passing can land in the wrong
+  one. A `spec note` written exactly like a line of the engine (`blocked: …`) is read as one.
+- **Verify commands** come from each ticket's last run, without the results it reused from an earlier one.
 
 ## Archiving a ticket
 
@@ -285,8 +387,36 @@ You choose how much autonomy to give in `specs/config.json`:
 
 | Hook | Always | Only while a ticket is on autopilot |
 |---|---|---|
-| PreToolUse | blocks the edits `config.json` → `hooks.deny` lists (in oms: `build/generated*` (P-03), stray `src/main/{openapi,avro}` outside oms-contracts (P-01)); blocks edits to `ticket.md`, `evidence/` and a ticket's `.autopilot.json`; blocks `spec approve`, `spec request-changes` and `spec withdraw` from the agent | for the owning session: blocks the `early` rules of `hooks.deny` before the plan gate passes, only inside that ticket's module folders (its name and `cwd`), or everywhere while it has no modules (in oms: code in the ticket's `oms-*` modules; SPEC-0112); for every session: blocks edits to policies, templates, tools and config |
+| PreToolUse | blocks the edits `config.json` → `hooks.deny` lists (in oms: `build/generated*` (P-03), stray `src/main/{openapi,avro}` outside oms-contracts (P-01)); blocks edits to `ticket.md`, `evidence/` and a ticket's `.autopilot.json`; blocks `spec approve`, `spec request-changes` and `spec withdraw` from the agent; blocks a shell line that ticks a box in `tasks.md` and runs `spec advance` (SPEC-0177) | for the owning session: blocks the `early` rules of `hooks.deny` before the plan gate passes, only inside that ticket's module folders (its name and `cwd`), or everywhere while it has no modules (in oms: code in the ticket's `oms-*` modules; SPEC-0112); for every session: blocks edits to policies, templates, tools and config |
 | Stop | — | refuses to let the owning session stop before the ticket is done, awaiting approval or blocked |
+
+### What the PreToolUse hook reads
+
+The hook sees a shell line before it runs, and reads enough of bash and PowerShell to tell whether the line
+runs the spec CLI or only mentions it (SPEC-0165):
+
+- **Denied:** `spec approve`, `spec request-changes` and `spec withdraw` as a command, anywhere in the line and
+  in any quoting: after `&&`, `;` or `|`, in `$( )`, in a loop or a function, in the text for a shell
+  (`bash -c "…"`, `eval`, `cmd /c`, `… | bash`), or with a variable in front that may stand for the CLI.
+- **Allowed:** text that mentions such a command where the program only takes text: a `git commit` message, the
+  pattern of `grep` or `rg`, `echo`, a here-document that `cat` writes to a file, the text of `spec note`.
+- **In doubt it denies.** A line the hook cannot read (an open quote) and a program it does not know (a Python
+  script in a here-document, `ssh`) are denied when they name the CLI and then such a command. So is text that
+  the line hands to something that may run it: a shell, `xargs`, any program behind its pipe that is not a known
+  filter (`head`, `sort`), or a script that the line writes and then starts. What `grep`, `rg`, `git` or `gh`
+  found is denied only behind a shell, `xargs`, `source` or `ssh`. `sed` and `awk` can run commands: they are
+  denied when their arguments hold the command, or when they get it as input and may run it. The way out is the
+  Write or Edit tool, `git commit -F <file>`, or two separate calls.
+
+It also refuses a line that ticks a box in a `tasks.md` **and** runs `spec advance` (SPEC-0177), for every ticket and
+session. The requester follows the boxes live, and a box ticked on the way out of the stage shows nothing. Tick each
+task in a call of its own when its verify check passes, and advance in a later call. Reading `tasks.md` in the same line
+is fine. The rule knows the plain ways to tick a box (`sed -i`, `perl -i`, a Python or Node script that replaces `[ ]`,
+a redirection, `tee`, `Set-Content`) and allows what it does not recognise or cannot read: it guards a habit. It does not
+see boxes that are ticked late in a separate call.
+
+The rules for `ticket.md`, `evidence/`, `.autopilot.json` and, on autopilot, for policies, templates, tools and
+config hold whatever the case of the path's letters, as on the file systems of Windows and macOS.
 
 ### Which session a ticket holds
 
@@ -309,12 +439,11 @@ its stops count no strike against the ticket.
   prompted about that ticket first, and its stops count no strike against the ticket without an
   owner while its own ticket holds it.
 - The owner is kept in the ticket's `.autopilot.json`, which is local to the checkout, ignored by
-  git and not editable by agents. A repository that installs the engine needs the line
-  `specs/*/*/.autopilot.json` in its `.gitignore`.
+  git and not editable by agents. `spec install` adds the line that ignores it.
 - The binding goes through the PreToolUse hook, which sees the agent's `autopilot <id> on` command
-  and notes the session for the command that follows. The note is valid for two minutes. A command
-  the hook cannot read (the id or the CLI path in a shell variable) switches autopilot on without
-  an owner; `spec status` shows that.
+  and notes the session for the command that follows. The note is valid for two minutes. It takes the
+  command in its plain form, alone or after `cd <dir> &&`: one in `bash -c "…"` or `$( )`, or with the id
+  or the CLI path in a shell variable, switches autopilot on without an owner; `spec status` shows that.
 - The block on policies, templates, tools and config is not bound to a session: it holds everyone
   while any ticket is on autopilot.
 
@@ -326,8 +455,9 @@ session gets them. Claude Code reads hook settings when a session starts, so a s
 already running may need a review in `/hooks` or a restart. `specs/tools/settings-hooks.json` is the
 reference copy of that registration. It also allows `node specs/tools/spec.mjs` without permission
 prompts. Keep the two files in step (`spec install` merges the hooks into another repository's settings).
-In oms, `node --test tools/spec-hooks/check-hooks.test.mjs` fails if they differ. It also runs the registered commands through Git Bash to check that they deny and allow
-as described above.
+In oms, `node --test tools/spec-hooks/check-hooks.test.mjs` fails if they differ. It also runs the registered
+commands through bash (Git Bash on Windows) to check that they deny and allow as described above. It is part
+of spec-tooling's verify and of the CI build.
 
 ## Policies
 
@@ -377,12 +507,18 @@ its code lives:
   a sibling checkout:
   ```bash
   node specs/tools/spec.mjs install ../developer-cockpit --prefix DC --project "Developer Cockpit"
-  node specs/tools/spec.mjs install ../developer-cockpit --check   # exit 1 lists files that drifted
+  node specs/tools/spec.mjs install ../developer-cockpit --check   # exit 1 lists what drifted or is missing
   ```
   `install` overwrites the engine files. It writes `specs/config.json`, the policies,
   `specs/project.md` and this README only when they are missing, and merges the spec hooks into
   `.claude/settings.json` without touching other keys. After changing the engine in oms, re-run it
   for each repository, so that `install <repo> --check` passes.
+- **Its local files are ignored** (SPEC-0167). `spec install` adds these lines to the end of the target's
+  `.gitignore` where they are missing, and `--check` exits 1 and names a missing one:
+  `specs/*/*/.autopilot.json`, `specs/*/*/evidence/progress.json` and `specs/*/*/evidence/*.log`. A
+  commented or negated line does not count, and neither does another pattern that matches the same files. A run
+  log that was committed before stays tracked: `git rm --cached 'specs/*/*/evidence/*.log'` ends that and keeps
+  the files.
 - **Per repository:**
   - `specs/config.json` → `idPrefix`, `project`, `modules`, `hooks.deny`;
   - its own `policies/architecture-policies.md` (numbered `P-01…` in each repository);

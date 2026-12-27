@@ -26,3 +26,4 @@ mlflow.db
 specs/*/*/.autopilot.json
 # Live progress of a verification: local working state.
 specs/*/*/evidence/progress.json
+specs/*/*/evidence/*.log

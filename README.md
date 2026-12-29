@@ -22,15 +22,15 @@ configuration. A small sample repository, a fictional lending library, ships in
 
 ## Architecture
 
-![System architecture: coding agents call kb-server over MCP, people use kb-explorer, which calls kb-server's REST API; kb-server reads the knowledge repositories and optionally uses Ollama for embeddings](.github/readme/architecture.svg)
+![System architecture: coding agents call kb-server over MCP, people use kb-explorer, which calls kb-server's REST API; kb-server reads the knowledge repositories and optionally uses Ollama or OpenRouter for embeddings](.github/readme/architecture.svg)
 
 - **Agents** speak MCP to kb-server, over stdio (the agent starts the server) or streamable HTTP
   at `/mcp`. **People** use kb-explorer, which calls kb-server's REST API under `/api/kb`.
 - **kb-server** reads the repositories read-only at startup and builds an in-memory Lucene index
   with one entry per markdown section. Keyword search always works; semantic search joins in when a
-  local Ollama is reachable, and each answer says which mode ran.
-- **Nothing is written** into the repositories, and nothing leaves the machine unless OTLP export
-  is turned on.
+  local Ollama is reachable or OpenRouter is configured, and each answer says which mode ran.
+- **Nothing is written** into the repositories, and nothing leaves the machine unless you turn
+  on a hosted provider (OpenRouter for embeddings, Anthropic for chat) or OTLP export.
 
 ### Request flow
 
@@ -64,7 +64,7 @@ docker compose up -d --build
 
 By default the stack serves the sample repository. Semantic search uses an Ollama on the Docker
 host (`ollama pull mxbai-embed-large`); without it, or with `EMBEDDINGS_ENABLED=false`, search runs
-BM25-only. OpenTelemetry export is off unless `OTLP_EXPORT_ENABLED=true`. For the
+BM25-only. A computer without Ollama can use [OpenRouter](#configuration) instead. OpenTelemetry export is off unless `OTLP_EXPORT_ENABLED=true`. For the
 [agent evals](tools/agent-evals/), `docker compose --profile evals up -d` also starts an MLflow
 tracking server with its UI on http://localhost:5000 (`MLFLOW_PORT`).
 
@@ -91,6 +91,18 @@ KB_REPO2_PATH=../wiki
 Leave `KB_REPO2_*` unset for a single repository. For a third, copy the second slot in
 `docker-compose.yml` (its two environment entries and its volume). `.env.example` also lists the
 host ports (`SERVER_PORT`, `UI_PORT`, and `MLFLOW_PORT` for the optional MLflow service), the Ollama URL and the OTLP settings.
+
+**Semantic search.** Two providers can compute the embeddings:
+
+- **Ollama** (default, local): `ollama pull mxbai-embed-large`.
+- **OpenRouter** (hosted, no GPU needed). Set `EMBEDDINGS_PROVIDER=openrouter` and
+  `OPENROUTER_API_KEY` in `.env`. The text of every indexed page and every search query are then sent
+  to OpenRouter and the host of the model, so use it only for repositories that may leave the
+  machine. By default only hosts that do not collect data are used (`OPENROUTER_DATA_COLLECTION=deny`).
+
+`EMBEDDINGS_MODEL` names another model of the chosen provider. Without a key, or when the provider
+fails, search is keyword only and the log says why (see
+[kb-server › Configuration](kb-server/README.md#configuration)).
 
 **Chat.** kb-explorer's Chat panel answers questions from the knowledge base through kb-server. It
 is off by default. Two providers can answer:

@@ -33,7 +33,7 @@ class ScopedSearchTest {
     private static final class CompassEmbeddings extends EmbeddingService {
 
         CompassEmbeddings(KnowledgeIndexProperties properties) {
-            super(null, properties, "compass-stub");
+            super(IndexTestSupport.modelProvider(null), properties, "compass-stub");
         }
 
         @Override

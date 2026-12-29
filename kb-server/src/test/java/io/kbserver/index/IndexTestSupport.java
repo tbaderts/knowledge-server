@@ -23,18 +23,38 @@ public final class IndexTestSupport {
     }
 
     public static EmbeddingService disabledEmbeddings(KnowledgeIndexProperties properties) {
-        ObjectProvider<EmbeddingModel> none = new ObjectProvider<>() {
+        return embeddings(properties, null);
+    }
+
+    /** The service over the given model; {@code null} means that no model exists. */
+    static EmbeddingService embeddings(KnowledgeIndexProperties properties, EmbeddingModel model) {
+        return embeddings(properties, model, "test-model");
+    }
+
+    static EmbeddingService embeddings(KnowledgeIndexProperties properties, EmbeddingModel model, String ollamaModel) {
+        return new EmbeddingService(modelProvider(model), properties, ollamaModel);
+    }
+
+    static ObjectProvider<EmbeddingModel> modelProvider(EmbeddingModel model) {
+        return new ObjectProvider<>() {
             @Override
             public EmbeddingModel getObject(Object... args) {
-                throw new UnsupportedOperationException("no embedding model in tests");
+                return getObject();
+            }
+
+            @Override
+            public EmbeddingModel getObject() {
+                if (model == null) {
+                    throw new UnsupportedOperationException("no embedding model in tests");
+                }
+                return model;
             }
 
             @Override
             public EmbeddingModel getIfAvailable() {
-                return null;
+                return model;
             }
         };
-        return new EmbeddingService(none, properties, "test-model");
     }
 
     /** Index with production chunking defaults (used by the retrieval eval). */
@@ -43,10 +63,15 @@ public final class IndexTestSupport {
     }
 
     public static KnowledgeIndexService buildIndex(String docPaths, KnowledgeIndexProperties properties) {
+        return buildIndex(docPaths, properties, disabledEmbeddings(properties));
+    }
+
+    static KnowledgeIndexService buildIndex(String docPaths, KnowledgeIndexProperties properties,
+                                            EmbeddingService embeddings) {
         MarkdownParser parser = new MarkdownParser();
         DocumentRepository repository = new DocumentRepository(io.kbserver.docs.RepositoryProperties.of(docPaths), parser);
         KnowledgeIndexService index = new KnowledgeIndexService(
-                repository, new SectionChunker(parser, properties), disabledEmbeddings(properties),
+                repository, new SectionChunker(parser, properties), embeddings,
                 new ConceptLinks(repository), new ConceptRelations(repository));
         index.rebuild();
         return index;

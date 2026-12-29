@@ -16,7 +16,7 @@ serves them to Claude Code, GitHub Copilot, Claude Desktop, Cursor and any other
 | MCP transports | stdio (default profile) · streamable HTTP at `/mcp` |
 | REST API | `/api/kb/**` and `/api/kb/health` (profiles `local` and `dev`) |
 | Runtime | Java 25 · Spring Boot 4.1 · Spring AI 2.0 · Apache Lucene 10 |
-| Embeddings | Ollama, `mxbai-embed-large` by default; optional |
+| Embeddings | Ollama (`mxbai-embed-large`, default) or OpenRouter (`baai/bge-m3`); optional |
 | Build | Gradle (`./gradlew check`) |
 
 Contents: [Purpose](#purpose) · [Architecture](#architecture) · [Core features](#core-features) ·
@@ -30,7 +30,7 @@ REST.
 
 Everything runs **in one JVM process with no external services required**. The search index is
 embedded (Apache Lucene), keyword search always works, and semantic search joins in when a local
-Ollama is reachable.
+Ollama is reachable or OpenRouter is configured.
 
 The design principles:
 
@@ -38,7 +38,7 @@ The design principles:
    in-band guidance. The retrieval internals serve that, not the reverse.
 2. **Embedded and local by default.** No vector database and no search service to operate. Nothing
    leaves the machine unless you configure it to.
-3. **Graceful, honest degradation.** Without Ollama, search keeps working as BM25 and says so.
+3. **Graceful, honest degradation.** Without embeddings, search keeps working as BM25 and says so.
    Without a repository directory, the other repositories are still served.
 4. **Measured.** No retrieval change ships without an eval number behind it.
 5. **Any knowledge, many repositories.** Nothing in the server knows about a particular domain. The
@@ -55,7 +55,7 @@ Three things cross the process boundary:
    uses REST.
 2. **The server and the knowledge repositories.** Plain, read-only file I/O, at startup and on
    demand.
-3. **The server and Ollama.** An optional outbound call. The server is useful without it.
+3. **The server and the embedding provider**, Ollama or OpenRouter. An optional outbound call. The server is useful without it.
 
 ### Knowledge repositories
 
@@ -130,7 +130,7 @@ and citations coherent.
 
 1. `DocumentRepository` walks every available repository and reads every document.
 2. `SectionChunker` turns each document into section chunks.
-3. `EmbeddingService` embeds the chunk texts if embeddings are enabled and Ollama is reachable,
+3. `EmbeddingService` embeds the chunk texts if embeddings are enabled and the provider is reachable,
    serving unchanged chunks from its disk cache.
 4. The chunks are written to an in-memory Lucene index (`ByteBuffersDirectory`): analysed `body` and
    `title` fields for BM25 (EnglishAnalyzer), a cosine `KnnFloatVectorField` when a vector is
@@ -150,16 +150,23 @@ inside both retrievers, so `topK` is filled with the best sections of the scope 
 up after an unrestricted search. BM25 statistics (IDF) are computed over all repositories together;
 use the `repository` filter for a focused search in one of them. Excerpts are about 400 characters.
 
-**Embeddings: optional, cached, graceful.** `EmbeddingService` wraps Spring AI's Ollama
-`EmbeddingModel`:
+**Embeddings: optional, cached, graceful.** `EmbeddingService` wraps one Spring AI
+`EmbeddingModel`. `EmbeddingProviderEnvironment` selects it at startup from
+`knowledge.index.embeddings.provider`: Spring AI's Ollama model, or `OpenRouterEmbeddingModel`.
 
 - **Instruction prefixes.** Retrieval-tuned models expect distinct query and document prefixes and
   do worse without them. They are configurable per model (see [Configuration](#configuration)).
 - **Content-hash disk cache.** `.kb-index/embedding-cache-<model>.json`, keyed by
   `SHA-256(model · prefix · text)`. A restart embeds only new or changed sections, and switching
   models re-embeds transparently.
-- **Graceful degradation.** If embeddings are disabled or Ollama is unreachable, indexing and search
-  fall back to BM25-only for that run, and every search answer reports the `BM25 keyword only` mode.
+- **Limits of a run.** Batches are sent one after the other, and search has no results until the
+  first index is built: a first start with some thousand sections can take minutes, later ones use the
+  cache. OpenRouter's HTTP 401, 402, 403 and 404 end the embedding of a run at once, and so do three
+  batches in a row without a single vector, with either provider; the next start embeds what is missing.
+- **Graceful degradation.** If embeddings are disabled, the OpenRouter key is missing or the provider
+  is unreachable, indexing and search fall back to BM25-only. Search answers then report the
+  `BM25 keyword only` mode. Only when the index has vectors and the provider fails later do they still
+  say hybrid; the hits then have no semantic rank.
 
 ### MCP wiring
 
@@ -351,7 +358,7 @@ Prerequisites:
 
 - **Java 25.** The Gradle toolchain resolves it.
 - **Ollama**, optional, for semantic search: install it from https://ollama.com, then
-  `ollama pull mxbai-embed-large`.
+  `ollama pull mxbai-embed-large`. Or an OpenRouter API key, see [Configuration](#configuration).
 
 **Over stdio**, the way an MCP client starts it:
 
@@ -418,10 +425,15 @@ knowledge:
     min-section-chars: 200        # merge smaller sections with a neighbour
     max-section-chars: 6000       # split larger sections at paragraph boundaries
     embeddings:
-      enabled: true               # false = BM25-only, no Ollama needed
-      query-prefix: "Represent this sentence for searching relevant passages: "
+      enabled: true               # false = BM25-only, no provider needed
+      provider: ollama            # ollama | openrouter
+      model: ""                   # empty = mxbai-embed-large or baai/bge-m3; at most 1024 dimensions
+      # query-prefix: "query: "   # unset = the instruction of mxbai-embed-large for it, else none
       document-prefix: ""
       batch-size: 16
+      openrouter:
+        api-key: ${OPENROUTER_API_KEY:}  # environment only, never in a file you commit
+        data-collection: deny     # only hosts that do not collect data; allow = any host
   chat:
     enabled: false                # POST /api/kb/chat answers only when true
     provider: ollama              # ollama | anthropic
@@ -457,13 +469,22 @@ name fails startup. The environment form is `KNOWLEDGE_REPOSITORIES_0_NAME` and
 Chat is `KNOWLEDGE_CHAT_ENABLED=true` with `KNOWLEDGE_CHAT_PROVIDER` (`ollama` or `anthropic`),
 `KNOWLEDGE_CHAT_MODEL=<model>` and, for Anthropic, `ANTHROPIC_API_KEY`.
 
-**Changing the embedding model** also means setting its prefixes:
+**Embeddings through OpenRouter** need `KNOWLEDGE_INDEX_EMBEDDINGS_PROVIDER=openrouter` and
+`OPENROUTER_API_KEY`. The text of every indexed section and every search query are then sent to
+OpenRouter and the host of the model. If no host of the model accepts `data-collection: deny`,
+OpenRouter answers 404 and search stays keyword only; choose another model or `allow`.
+
+**Changing the embedding model** (`KNOWLEDGE_INDEX_EMBEDDINGS_MODEL`) also means setting its prefixes.
+An unset `query-prefix` is right for `mxbai-embed-large` and for models without one. The index holds
+vectors of at most 1024 dimensions; with a model that returns more, search stays keyword only. Choose a model that takes a section of
+`max-section-chars` (6000 characters, about 1500 to 2000 tokens): sections it refuses stay keyword only,
+and many of them can keep new sections from getting a vector:
 
 | Model | `query-prefix` | `document-prefix` |
 |---|---|---|
-| `mxbai-embed-large` (default) | `Represent this sentence for searching relevant passages: ` | _(none)_ |
+| `mxbai-embed-large` (default of Ollama) | `Represent this sentence for searching relevant passages: ` | _(none)_ |
 | `nomic-embed-text` | `search_query: ` | `search_document: ` |
-| `bge-m3` | _(none)_ | _(none)_ |
+| `bge-m3`, on OpenRouter `baai/bge-m3` (its default) | _(none)_ | _(none)_ |
 | `snowflake-arctic-embed2` | `query: ` | _(none)_ |
 
 **Profiles:**

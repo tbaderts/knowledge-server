@@ -22,6 +22,15 @@ services:
       KNOWLEDGE_RELATIONS_KEYS: ${KB_RELATION_KEYS:-}
       KNOWLEDGE_INDEX_CACHE_DIR: /kb-index
       KNOWLEDGE_INDEX_EMBEDDINGS_ENABLED: ${EMBEDDINGS_ENABLED:-true}
+      # Embeddings: ollama (local, default) or openrouter (hosted; needs OPENROUTER_API_KEY and is sent
+      # the text of every indexed page and every query). EMBEDDINGS_MODEL empty = the provider's default
+      KNOWLEDGE_INDEX_EMBEDDINGS_PROVIDER: ${EMBEDDINGS_PROVIDER:-ollama}
+      KNOWLEDGE_INDEX_EMBEDDINGS_MODEL: ${EMBEDDINGS_MODEL:-}
+      # Only for a model that needs them (see kb-server/README.md); passed on only when set in .env
+      KNOWLEDGE_INDEX_EMBEDDINGS_QUERY_PREFIX:
+      KNOWLEDGE_INDEX_EMBEDDINGS_DOCUMENT_PREFIX:
+      KNOWLEDGE_INDEX_EMBEDDINGS_OPENROUTER_DATA_COLLECTION: ${OPENROUTER_DATA_COLLECTION:-deny}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       # Ollama on the Docker host (Docker Desktop); without it search runs BM25-only
       SPRING_AI_OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       # Chat in kb-explorer: off unless CHAT_ENABLED=true. Provider ollama (CHAT_MODEL names an Ollama

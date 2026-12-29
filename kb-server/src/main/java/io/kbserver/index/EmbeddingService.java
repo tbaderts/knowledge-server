@@ -25,8 +25,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Embeddings for the knowledge index, via the auto-configured Ollama
- * {@link EmbeddingModel}.
+ * Embeddings for the knowledge index, via the one {@link EmbeddingModel} that
+ * {@link EmbeddingProviderEnvironment} selected: Ollama (local) or OpenRouter (hosted).
  *
  * Responsibilities:
  * <ul>
@@ -35,7 +35,7 @@ import lombok.extern.slf4j.Slf4j;
  *       trained with them and underperform without.</li>
  *   <li>Caches document embeddings on disk keyed by content hash, so restarts
  *       only embed new or changed sections (incremental indexing).</li>
- *   <li>Degrades gracefully: if Ollama is unreachable or disabled, the index
+ *   <li>Degrades gracefully: if the provider is unreachable or disabled, the index
  *       falls back to BM25-only and search keeps working.</li>
  * </ul>
  */
@@ -46,21 +46,113 @@ public class EmbeddingService {
     /** How long embedding stays disabled after a failure before retrying. */
     private static final long UNAVAILABLE_RETRY_NANOS = java.time.Duration.ofMinutes(5).toNanos();
 
+    /** A run ends after this many batches in a row without a single vector: an outage must not hold up the index. */
+    private static final int MAX_FAILURES_IN_A_ROW = 3;
+
+    /** Lucene's limit for a vector field: a longer vector would make the whole index fail. */
+    private static final int MAX_DIMENSIONS = 1024;
+
+    /** The query instruction that mxbai-embed-large, Ollama's default model here, was trained with. */
+    private static final String MXBAI = "mxbai-embed-large";
+    private static final String MXBAI_QUERY_PREFIX = "Represent this sentence for searching relevant passages: ";
+
     private final ObjectProvider<EmbeddingModel> embeddingModelProvider;
     private final KnowledgeIndexProperties properties;
+    private final boolean openRouter;
     private final String modelName;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private final Map<String, float[]> cache = new HashMap<>();
     private boolean cacheDirty = false;
     private volatile long unavailableSinceNanos = -1;
+    private volatile int dimensions = 0;
 
     public EmbeddingService(ObjectProvider<EmbeddingModel> embeddingModelProvider,
                             KnowledgeIndexProperties properties,
-                            @Value("${spring.ai.ollama.embedding.options.model:unknown}") String modelName) {
+                            @Value("${spring.ai.ollama.embedding.options.model:unknown}") String ollamaModel) {
         this.embeddingModelProvider = embeddingModelProvider;
         this.properties = properties;
-        this.modelName = modelName;
+        KnowledgeIndexProperties.Embeddings embeddings = properties.getEmbeddings();
+        // The model that exists decides, not the setting: a deployment may have selected it itself
+        // (spring.ai.model.embedding), and vectors must be cached under the name of their model.
+        EmbeddingModel model = embeddings.isEnabled() ? embeddingModelProvider.getIfAvailable() : null;
+        this.openRouter = model instanceof OpenRouterEmbeddingModel;
+        this.modelName = openRouter ? embeddings.openRouterModel() : ollamaModel;
+        if (embeddings.isEnabled() && model == null) {
+            warnWhy(embeddings);
+        }
+    }
+
+    private static void warnWhy(KnowledgeIndexProperties.Embeddings embeddings) {
+        String provider = EmbeddingProviderEnvironment.provider(embeddings.getProvider());
+        switch (provider) {
+            case EmbeddingProviderEnvironment.OPENROUTER ->
+                    log.warn("[Index] No OpenRouter API key: set OPENROUTER_API_KEY. Search is keyword only.");
+            case EmbeddingProviderEnvironment.OLLAMA ->
+                    log.warn("[Index] No embedding model is available. Search is keyword only.");
+            default ->
+                    log.warn("[Index] Unknown embedding provider '{}': use ollama or openrouter. Search is keyword only.", provider);
+        }
+    }
+
+    /** The configured query prefix, else the instruction of mxbai-embed-large for that model and none for others. */
+    private String queryPrefix() {
+        String configured = properties.getEmbeddings().getQueryPrefix();
+        if (configured != null) {
+            return configured;
+        }
+        return modelName.equals(MXBAI) || modelName.startsWith(MXBAI + ":") ? MXBAI_QUERY_PREFIX : "";
+    }
+
+    /**
+     * The vector if the index can hold it, else {@code null}: Lucene would fail on it and take keyword
+     * search down too.
+     */
+    private float[] usable(float[] vector) {
+        if (vector.length > MAX_DIMENSIONS) {
+            throw new EmbeddingRejectedException("model '" + modelName + "' returns " + vector.length
+                    + " dimensions, the index holds at most " + MAX_DIMENSIONS);
+        }
+        double squares = 0;
+        for (float v : vector) {
+            squares += (double) v * v;
+        }
+        if (!(squares > 0) || Double.isInfinite(squares) || (dimensions != 0 && vector.length != dimensions)) {
+            log.warn("[Index] Model '{}' returned an unusable vector ({} dimensions); its text is BM25-only.",
+                    modelName, vector.length);
+            return null;
+        }
+        dimensions = vector.length;
+        return vector;
+    }
+
+    /**
+     * Fills in the vector of each text of the batch and leaves {@code null} where there is none. A refused
+     * batch is sent again text by text. On another failure, the vectors received before it are kept.
+     */
+    private void embedBatch(EmbeddingModel model, List<String> batch, float[][] vectors) {
+        try {
+            List<float[]> answer = model.embed(batch);
+            for (int i = 0; i < Math.min(vectors.length, answer.size()); i++) {
+                vectors[i] = usable(answer.get(i));
+            }
+            return;
+        } catch (RefusedTextsException e) {
+            if (batch.size() == 1) {
+                throw e;
+            }
+        }
+        RefusedTextsException refused = null;
+        for (int i = 0; i < vectors.length; i++) {
+            try {
+                vectors[i] = usable(model.embed(batch.get(i)));
+            } catch (RefusedTextsException e) {
+                refused = e;
+            }
+        }
+        if (refused != null) {
+            throw refused;
+        }
     }
 
     public boolean isEnabled() {
@@ -72,7 +164,7 @@ public class EmbeddingService {
         if (since < 0) {
             return true;
         }
-        // Time-boxed latch: retry after the cooldown so a transient Ollama
+        // Time-boxed latch: retry after the cooldown so a transient provider
         // hiccup does not disable semantic search for the process lifetime.
         if (System.nanoTime() - since >= UNAVAILABLE_RETRY_NANOS) {
             unavailableSinceNanos = -1;
@@ -112,7 +204,13 @@ public class EmbeddingService {
         for (String text : texts) {
             String key = cacheKey(prefix, text);
             float[] cached = cache.get(key);
+            if (cached != null && cached.length > MAX_DIMENSIONS) {
+                cached = null; // from a version that did not check: the index would fail on it
+            }
             result.add(cached); // may be null, filled below
+            if (cached != null) {
+                dimensions = cached.length;
+            }
             if (cached == null) {
                 missingIndexes.add(result.size() - 1);
                 missingKeys.add(key);
@@ -124,6 +222,7 @@ public class EmbeddingService {
                     missingIndexes.size(), texts.size() - missingIndexes.size(), modelName);
             int batchSize = Math.max(1, properties.getEmbeddings().getBatchSize());
             int failed = 0;
+            int failuresInARow = 0;
             EmbeddingModel model = embeddingModelProvider.getObject();
             for (int from = 0; from < missingIndexes.size(); from += batchSize) {
                 int to = Math.min(from + batchSize, missingIndexes.size());
@@ -131,22 +230,42 @@ public class EmbeddingService {
                 for (int i = from; i < to; i++) {
                     batch.add(prefix + texts.get(missingIndexes.get(i)));
                 }
+                float[][] vectors = new float[batch.size()][];
+                Exception failure = null;
                 try {
-                    List<float[]> embedded = model.embed(batch);
-                    for (int i = from; i < to; i++) {
-                        float[] vector = embedded.get(i - from);
+                    embedBatch(model, batch, vectors);
+                } catch (Exception e) {
+                    failure = e;
+                }
+                int received = 0;
+                for (int i = from; i < to; i++) {
+                    float[] vector = vectors[i - from];
+                    if (vector != null) {
                         result.set(missingIndexes.get(i), vector);
                         cache.put(missingKeys.get(i), vector);
                         cacheDirty = true;
+                        received++;
                     }
-                } catch (Exception e) {
-                    failed += to - from;
-                    log.warn("[Index] Embedding batch failed ({}); {} chunk(s) will be BM25-only. "
-                            + "Is Ollama running with model '{}' pulled?",
-                            e.getMessage(), to - from, modelName);
-                    markUnavailable();
-                    // Keep going: later batches may succeed once the latch
-                    // cools down; chunks with null vectors are BM25-only.
+                }
+                failed += batch.size() - received;
+                if (failure != null) {
+                    log.warn("[Index] Embedding batch failed ({}); {} chunk(s) will be BM25-only.{}",
+                            failure.getMessage(), batch.size() - received, openRouter ? ""
+                                    : " Is Ollama running with model '" + modelName + "' pulled?");
+                }
+                if (received > 0) {
+                    failuresInARow = 0;
+                    unavailableSinceNanos = -1; // it works again: queries need not wait
+                } else {
+                    failuresInARow++;
+                    if (failure != null && !(failure instanceof RefusedTextsException)) {
+                        markUnavailable();
+                    }
+                }
+                if (failure instanceof EmbeddingRejectedException || failuresInARow == MAX_FAILURES_IN_A_ROW) {
+                    failed += missingIndexes.size() - to;
+                    log.warn("[Index] No more embedding requests until the index is built again.");
+                    break;
                 }
             }
             if (failed > 0) {
@@ -160,10 +279,13 @@ public class EmbeddingService {
 
     /** Embed a search query with the query instruction prefix (not cached). */
     public Optional<float[]> embedQuery(String query) {
-        if (!isEnabled()) return Optional.empty();
+        if (query.isBlank() || !isEnabled()) return Optional.empty();
         try {
             EmbeddingModel model = embeddingModelProvider.getObject();
-            return Optional.of(model.embed(properties.getEmbeddings().getQueryPrefix() + query));
+            return Optional.ofNullable(usable(model.embed(queryPrefix() + query)));
+        } catch (RefusedTextsException e) {
+            log.warn("[Index] Query embedding refused ({}). This search is BM25-only.", e.getMessage());
+            return Optional.empty();
         } catch (Exception e) {
             log.warn("[Index] Query embedding failed ({}). Falling back to BM25-only.", e.getMessage());
             markUnavailable();

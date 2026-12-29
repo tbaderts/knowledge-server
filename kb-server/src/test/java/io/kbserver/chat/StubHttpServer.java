@@ -15,23 +15,23 @@ import com.sun.net.httpserver.HttpServer;
  * A model provider's HTTP API for tests, on a free local port: every request is recorded, and the
  * handler gives each one its response.
  */
-final class StubHttpServer implements AutoCloseable {
+public final class StubHttpServer implements AutoCloseable {
 
-    record Request(String method, String path, Map<String, List<String>> headers, String body) {
-        String header(String name) {
+    public record Request(String method, String path, Map<String, List<String>> headers, String body) {
+        public String header(String name) {
             return headers.entrySet().stream().filter(e -> e.getKey().equalsIgnoreCase(name))
                     .map(e -> e.getValue().get(0)).findFirst().orElse(null);
         }
     }
 
-    record Response(int status, String contentType, String body) {
+    public record Response(int status, String contentType, String body) {
     }
 
-    final List<Request> requests = new CopyOnWriteArrayList<>();
+    public final List<Request> requests = new CopyOnWriteArrayList<>();
     private final HttpServer server;
     private volatile Function<Request, Response> handler = r -> new Response(404, "text/plain", "no handler");
 
-    StubHttpServer() {
+    public StubHttpServer() {
         try {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         } catch (IOException e) {
@@ -53,16 +53,16 @@ final class StubHttpServer implements AutoCloseable {
         server.start();
     }
 
-    StubHttpServer handle(Function<Request, Response> handler) {
+    public StubHttpServer handle(Function<Request, Response> handler) {
         this.handler = handler;
         return this;
     }
 
-    String url() {
+    public String url() {
         return "http://127.0.0.1:" + server.getAddress().getPort();
     }
 
-    List<Request> requestsTo(String path) {
+    public List<Request> requestsTo(String path) {
         return requests.stream().filter(r -> r.path().equals(path)).toList();
     }
 

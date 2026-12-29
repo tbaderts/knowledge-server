@@ -7,7 +7,7 @@ spring:
     # Keep reactive/web server disabled when acting purely as MCP over stdio.
     web-application-type: none
     banner-mode: off
-  # Ollama provides local embeddings for the semantic half of hybrid search.
+  # Ollama provides local embeddings (the default provider) for the semantic half of hybrid search.
   # Pull the model first: `ollama pull mxbai-embed-large`
   ai:
     mcp:
@@ -34,7 +34,7 @@ spring:
       embedding:
         options:
           model: mxbai-embed-large   # 1024-dim, strong retrieval quality
-          # Alternatives (adjust knowledge.index.embeddings prefixes to match!):
+          # Alternatives (set knowledge.index.embeddings.model and the prefixes to match!):
           # - nomic-embed-text:      query-prefix "search_query: ", document-prefix "search_document: "
           # - bge-m3:                no prefixes
           # - snowflake-arctic-embed2: query-prefix "query: ", no document prefix
@@ -73,11 +73,19 @@ knowledge:
     min-section-chars: 200        # merge smaller sections with a neighbor
     max-section-chars: 6000       # split larger sections at paragraph boundaries
     embeddings:
-      enabled: true               # false = BM25-only (no Ollama needed)
-      # mxbai-embed-large was trained with this query instruction; documents take none.
-      query-prefix: "Represent this sentence for searching relevant passages: "
+      enabled: true               # false = BM25-only (no embedding model needed)
+      provider: ollama            # ollama | openrouter (KNOWLEDGE_INDEX_EMBEDDINGS_PROVIDER); openrouter needs OPENROUTER_API_KEY
+      model: ""                   # empty: mxbai-embed-large (ollama) or baai/bge-m3 (openrouter); at most 1024 dimensions
+      # query-prefix: unset, mxbai-embed-large gets the instruction it was trained with ("Represent this
+      # sentence for searching relevant passages: ") and any other model none.
       document-prefix: ""
       batch-size: 16
+      # Hosted embeddings, only with provider openrouter. The key is read from the environment only;
+      # the text of every indexed page and every search query are sent to OpenRouter.
+      openrouter:
+        base-url: https://openrouter.ai/api/v1
+        api-key: ${OPENROUTER_API_KEY:}
+        data-collection: deny     # deny: only hosts that do not collect data | allow
 
 # Traces, metrics and logs go to the OTLP endpoint (e.g. a Grafana Alloy or OpenTelemetry
 # Collector agent) only when OTLP_EXPORT_ENABLED=true; without it nothing is exported.

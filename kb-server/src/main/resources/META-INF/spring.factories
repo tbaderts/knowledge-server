@@ -1,3 +1,5 @@
-# Chooses the chat model (Ollama or Anthropic) before the auto-configuration runs
+# Choose the chat model (Ollama or Anthropic) and the embedding model (Ollama or OpenRouter) before the
+# auto-configuration runs
 org.springframework.boot.EnvironmentPostProcessor=\
-io.kbserver.chat.ChatProviderEnvironment
+io.kbserver.chat.ChatProviderEnvironment,\
+io.kbserver.index.EmbeddingProviderEnvironment

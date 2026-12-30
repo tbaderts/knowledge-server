@@ -46,3 +46,4 @@ Depends on KS-0018, whose first bug changes the ranking of short result lists.
 - 2026-12-30 08:45 — verify run: pass
 - 2026-12-30 08:48 — verify → done
 - 2026-12-30 08:48 — autopilot off
+- 2026-12-30 10:31 — archived

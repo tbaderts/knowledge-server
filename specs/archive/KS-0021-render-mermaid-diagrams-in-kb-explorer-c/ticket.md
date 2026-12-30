@@ -36,3 +36,4 @@ is kb-explorer capable of rendering mermaid diagrams? if not, create a ticket (C
 - 2026-12-30 12:13 — implement → verify
 - 2026-12-30 12:22 — verify run: pass
 - 2026-12-30 12:23 — verify → done
+- 2026-12-30 12:36 — archived

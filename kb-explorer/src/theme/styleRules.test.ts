@@ -101,9 +101,16 @@ const RULES: Rule[] = [
 
 /**
  * Deliberate exceptions, each with a reason: a file, a line pattern, and only the rules waived on
- * that line (every other rule still applies). None today.
+ * that line (every other rule still applies).
  */
-const ALLOWED: { file: string; line: RegExp; rules: string[]; reason: string }[] = [];
+const ALLOWED: { file: string; line: RegExp; rules: string[]; reason: string }[] = [
+  {
+    file: 'utils/diagramFile.ts',
+    line: /^const TEXT_STYLES = /,
+    rules: ['uppercase or letter spacing'],
+    reason: 'names of styles that a downloaded diagram copies from its labels; none is set here',
+  },
+];
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

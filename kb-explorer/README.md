@@ -41,14 +41,14 @@ src/
 ├── App.tsx              # the shell
 ├── components/          # TreeView, SearchBar, SearchResults, DocumentViewer, DocumentHeader,
 │                        # TableOfContents, RelationsPanel, LinksPanel, ChatPanel, HomePage,
-│                        # CodeBlock, MermaidDiagram, Badges
+│                        # CodeBlock, MermaidDiagram, DiagramDialog, Badges
 ├── hooks/               # useChat: the conversation and its requests
 ├── okf/                 # pure logic: sidebar, search, searchSession, chat, citations, diagrams,
-│                        # links, relations, header, status, keyboard
+│                        # zoom, links, relations, header, status, keyboard
 ├── services/            # api.ts (the /api/kb client), queries.ts (shared queries)
 ├── theme/               # tokens.css and the style and contrast tests
 ├── types/               # API types
-└── utils/               # front matter parsing
+└── utils/               # front matter parsing, SVG files of diagrams
 ```
 
 ## Core features
@@ -64,9 +64,17 @@ src/
   12 documents". `/` focuses the search, `Esc` clears it, and "Back to results" returns from an
   opened document.
 - **Documents.** Markdown with GitHub-flavoured tables, syntax-highlighted code and Mermaid
-  diagrams (one that cannot be drawn shows the error and its source; a web link in one opens a new tab); an OKF header (type, status, trust, staleness, tags, sources); a table of contents;
+  diagrams; an OKF header (type, status, trust, staleness, tags, sources); a table of contents;
   outgoing links and "cited by". Links between documents open in the explorer; links to other files,
   such as images or JSON, are shown as plain text.
+- **Diagrams**, in documents and in chat answers. The buttons appear when the pointer is over the diagram.
+  - "Expand diagram", or a double click, shows it in almost the whole window. Zoom with the wheel, the
+    buttons or `+` and `-`, drag to move, `0` fits it again, and `Esc` closes it.
+  - "Download as SVG" saves it as `diagram.svg`, as the page shows it: same colours, bold and
+    line breaks. Its labels are SVG text, so drawing tools can show and edit them. A diagram with more
+    than text in a label, such as a formula or a list, or with an image from another address is not saved, and
+    the page says so.
+  - A web link in a diagram opens a new tab. A diagram that cannot be drawn shows the error and its source.
 - **Relations.** The typed relations a document declares in its front matter, grouped by relation
   name, and the relations other documents declare to it ("Related from"), each opening its
   document. A target that matches no document is struck through. The header shows the document's

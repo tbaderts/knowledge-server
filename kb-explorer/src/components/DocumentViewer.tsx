@@ -7,7 +7,7 @@ import { kbApi } from '../services/api';
 import { stripFrontMatter } from '../utils/frontMatter';
 import { resolveDocLink, serverAnchors, slugify } from '../okf/links';
 import DocumentHeader from './DocumentHeader';
-import CodeBlock from './CodeBlock';
+import CodeBlock, { CodeFrame } from './CodeBlock';
 import HomePage from './HomePage';
 
 interface DocumentViewerProps {
@@ -134,6 +134,7 @@ export default function DocumentViewer({ selectedDoc, anchor, visit, active = tr
               }
               return <span title={href} className="underline decoration-dotted">{children}</span>;
             },
+            pre: CodeFrame,
             code: CodeBlock,
           }}
         >

@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import mermaid from 'mermaid';
-import { AlertTriangle, Copy, Check } from 'lucide-react';
+import { AlertTriangle, Copy, Check, Download, Maximize2 } from 'lucide-react';
+import { saveFile, toSvgFile } from '../utils/diagramFile';
+import DiagramDialog from './DiagramDialog';
 
 interface MermaidDiagramProps {
   chart: string;
@@ -65,10 +67,18 @@ function openLink(e: React.MouseEvent) {
   if (/^https?:/i.test(href)) window.open(href, '_blank', 'noopener,noreferrer');
 }
 
+const message = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
+
+const BUTTON = 'rounded-sm border border-border-strong bg-raised p-1.5 hover:bg-overlay';
+
 export default function MermaidDiagram({ chart }: MermaidDiagramProps) {
   const [copied, setCopied] = useState(false);
   // `html` is kept as one object: with a new one React would write the SVG into the page at each render
   const [result, setResult] = useState<{ chart: string; html?: { __html: string }; error?: string } | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [downloadError, setDownloadError] = useState<string>();
+  const expandButton = useRef<HTMLButtonElement>(null);
+  const drawing = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let current = true;
@@ -76,7 +86,7 @@ export default function MermaidDiagram({ chart }: MermaidDiagramProps) {
       (svg) => current && setResult({ chart, html: { __html: svg } }),
       (err: unknown) => {
         console.error('Mermaid rendering error:', err);
-        if (current) setResult({ chart, error: err instanceof Error ? err.message : 'Failed to render diagram' });
+        if (current) setResult({ chart, error: message(err, 'Failed to render diagram') });
       },
     );
     return () => {
@@ -93,13 +103,26 @@ export default function MermaidDiagram({ chart }: MermaidDiagramProps) {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const copyButton = (extra: string) => (
-    <button
-      onClick={handleCopy}
-      className={`rounded-sm border border-border-strong bg-raised p-1.5 hover:bg-overlay ${extra}`}
-      title="Copy diagram source"
-      aria-label="Copy diagram source"
-    >
+  const handleDownload = () => {
+    setDownloadError(undefined);
+    try {
+      // the one in the page, also from the dialog, where zooming scales it
+      const file = toSvgFile(drawing.current!.querySelector('svg')!, tokenValue('surface'));
+      saveFile('diagram.svg', file, 'image/svg+xml');
+    } catch (err) {
+      console.error('Diagram export error:', err);
+      setDownloadError(`The diagram could not be exported: ${message(err, 'unknown error')}`);
+    }
+  };
+
+  const handleClose = () => {
+    setExpanded(false);
+    // the browser returns the focus only to a button that opened the dialog, not after a double click
+    expandButton.current?.focus({ preventScroll: true });
+  };
+
+  const copyButton = (
+    <button onClick={handleCopy} className={BUTTON} title="Copy diagram source" aria-label="Copy diagram source">
       {copied ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5 text-muted" />}
     </button>
   );
@@ -111,7 +134,7 @@ export default function MermaidDiagram({ chart }: MermaidDiagramProps) {
           <span className="flex items-center gap-1.5 text-sm font-medium text-strong">
             <AlertTriangle className="h-4 w-4 text-danger" /> Mermaid diagram error
           </span>
-          {copyButton('')}
+          {copyButton}
         </div>
         <pre className="p-3 font-mono text-sm whitespace-pre-wrap text-text">{error}</pre>
         <pre aria-label="Diagram source" className="p-3 font-mono text-sm whitespace-pre-wrap text-muted">{chart}</pre>
@@ -121,12 +144,32 @@ export default function MermaidDiagram({ chart }: MermaidDiagramProps) {
 
   return (
     <div className="group relative my-6">
-      {copyButton('absolute top-2 right-2 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100')}
+      <div className="absolute top-2 right-2 z-10 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 has-focus-visible:opacity-100">
+        {html && (
+          <>
+            <button ref={expandButton} onClick={() => setExpanded(true)} className={BUTTON} title="Expand diagram" aria-label="Expand diagram">
+              <Maximize2 className="h-3.5 w-3.5 text-muted" />
+            </button>
+            <button onClick={handleDownload} className={BUTTON} title="Download as SVG" aria-label="Download as SVG">
+              <Download className="h-3.5 w-3.5 text-muted" />
+            </button>
+          </>
+        )}
+        {copyButton}
+      </div>
       <div
+        ref={drawing}
         className="flex items-center justify-center overflow-x-auto rounded-md border border-border bg-surface p-6"
         onClick={openLink}
+        onDoubleClick={(e) => {
+          if (html && !(e.target as Element).closest('a')) setExpanded(true);
+        }}
         dangerouslySetInnerHTML={html}
       />
+      {downloadError && <p role="alert" className="mt-1 text-sm text-danger">{downloadError}</p>}
+      {html && expanded && (
+        <DiagramDialog html={html} onLinkClick={openLink} onDownload={handleDownload} downloadError={downloadError} onClose={handleClose} />
+      )}
     </div>
   );
 }

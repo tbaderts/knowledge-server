@@ -89,4 +89,14 @@ describe('DocumentViewer code', () => {
     await waitFor(() => expect(container.querySelector('.markdown-content svg:not(.lucide)')).toBeTruthy());
     expect(screen.queryByText(/flowchart LR/)).toBeNull();
   });
+
+  it('a diagram has one frame, other code keeps its own', async () => {
+    const { container } = renderViewer('```mermaid\nflowchart LR\n```\n\n```java\nint a;\n```\n\n```\nplain\n```\n\n```mermaid\n```');
+    const diagram = await screen.findByRole('button', { name: 'Copy diagram source' });
+    expect(diagram.closest('pre')).toBeNull();
+    // the Java block and the empty diagram, which is an empty block of code
+    expect(screen.getAllByRole('button', { name: 'Copy code' }).map((b) => b.closest('pre') !== null)).toEqual([true, true]);
+    expect(screen.getByText('plain').closest('pre')).toBeTruthy();
+    expect(container.querySelectorAll('pre').length).toBe(3);
+  });
 });

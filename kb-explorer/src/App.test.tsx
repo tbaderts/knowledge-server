@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient } from '@tanstack/react-query';
 import App from './App';
+import { stubDialog } from './components/dialogStub';
 import { kbApi } from './services/api';
 import type { DocMeta, HybridSearchHit } from './types';
 
@@ -301,6 +302,48 @@ describe('existing behaviour still works', () => {
       window.history.forward();
     });
     await screen.findByText(`Body of ${DOCS[1].path}.`);
+  });
+
+  it('an open diagram keeps / from the search and closes on Back', async () => {
+    stubDialog();
+    api.readDocument.mockResolvedValueOnce({ path: DOCS[0].path, content: '```mermaid\nflowchart LR\n```', totalLength: 1, from: 0, to: 1 });
+    renderApp();
+    await act(async () => {
+      fireEvent.click(await within(tree()).findByText('Loan Lifecycle'));
+    });
+    const expand = await screen.findByRole('button', { name: 'Expand diagram' });
+    fireEvent.click(expand);
+    expect(document.querySelector('dialog')?.open).toBe(true);
+    fireEvent.keyDown(document.body, { key: '/' });
+    expect(document.activeElement?.tagName).not.toBe('INPUT');
+
+    await act(async () => {
+      window.history.back();
+    });
+    await waitFor(() => expect(document.querySelector('dialog')).toBeNull());
+    fireEvent.keyDown(document.body, { key: '/' });
+    expect(document.activeElement?.tagName).toBe('INPUT'); // the shortcut works again
+  });
+
+  it('an expanded diagram does not open again in the document Back leads to', async () => {
+    stubDialog();
+    api.readDocument.mockImplementation(async (path: string) => ({ path, content: `\`\`\`mermaid\nflowchart ${path}\n\`\`\`\n\nBody of ${path}.`, totalLength: 1, from: 0, to: 1 }));
+    renderApp();
+    for (const [i, title] of ['Loan Lifecycle', 'Checkout'].entries()) {
+      await act(async () => {
+        fireEvent.click(await within(tree()).findByText(title));
+      });
+      await screen.findByText(`Body of ${DOCS[i].path}.`);
+    }
+    fireEvent.click(await screen.findByRole('button', { name: 'Expand diagram' }));
+    for (const [go, doc] of [['back', DOCS[0]], ['forward', DOCS[1]]] as const) {
+      await act(async () => {
+        window.history[go]();
+      });
+      await screen.findByText(`Body of ${doc.path}.`);
+      await screen.findByRole('button', { name: 'Expand diagram' });
+      expect(document.querySelector('dialog')).toBeNull();
+    }
   });
 
   it('Back after opening a search result still offers the kept results', async () => {

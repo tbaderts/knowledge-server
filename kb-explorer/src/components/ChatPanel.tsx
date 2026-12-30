@@ -9,7 +9,7 @@ import { remarkOpenDiagrams } from '../okf/diagrams';
 import { locationForDoc } from '../okf/links';
 import { summariseQuestion, type ChatTurn } from '../okf/chat';
 import type { Chat } from '../hooks/useChat';
-import CodeBlock from './CodeBlock';
+import CodeBlock, { CodeFrame } from './CodeBlock';
 
 type OpenDocument = (path: string, anchor?: string) => void;
 
@@ -67,6 +67,7 @@ function AnswerLink({ href = '', children }: { href?: string; children?: ReactNo
 // One object for all renders, so an answer's links and diagrams are not mounted again with each streamed piece
 const ANSWER_COMPONENTS: Options['components'] = {
   a: ({ href, children }) => <AnswerLink href={href}>{children}</AnswerLink>,
+  pre: CodeFrame,
   code: CodeBlock,
 };
 const ANSWER_REMARK_PLUGINS: Options['remarkPlugins'] = [remarkGfm, remarkOpenDiagrams];

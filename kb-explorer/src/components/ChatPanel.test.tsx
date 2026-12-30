@@ -4,6 +4,7 @@ import { QueryClient } from '@tanstack/react-query';
 import mermaid from 'mermaid';
 import App from '../App';
 import { kbApi } from '../services/api';
+import { stubDialog } from './dialogStub';
 import type { ChatMessage, ChatStreamEvent, DocMeta } from '../types';
 
 vi.mock('../services/api', () => ({
@@ -548,6 +549,12 @@ describe('chat panel', () => {
     expect(shown.textContent).not.toContain('flowchart LR');
   });
 
+  it('a diagram has one frame, other code keeps its own', async () => {
+    const shown = await answer(`${DIAGRAM}\n\n${FENCE}\nreturn loan\n${FENCE}`);
+    expect((await within(shown).findByTestId('diagram')).closest('pre')).toBeNull();
+    expect(within(shown).getByText('return loan').closest('pre')).toBeTruthy();
+  });
+
   it('an unfinished diagram shows its source', async () => {
     const calls = driveChat();
     await openChat();
@@ -559,6 +566,29 @@ describe('chat panel', () => {
     expect(within(shownAnswer()).getByText(/flowchart LR/).tagName).toBe('CODE');
     expect(draw).not.toHaveBeenCalled();
     expect(within(shownAnswer()).queryByText('Mermaid diagram error')).toBeNull();
+    for (const name of ['Expand diagram', 'Download as SVG']) expect(within(shownAnswer()).queryByRole('button', { name })).toBeNull();
+  });
+
+  it('an expanded diagram stays open while the answer streams', async () => {
+    stubDialog();
+    const calls = driveChat();
+    await openChat();
+    await ask('q');
+    await calls[0].send({ type: 'text', text: `${DIAGRAM}\n` });
+    await click(await within(shownAnswer()).findByRole('button', { name: 'Expand diagram' }));
+    const dialog = screen.getByRole('dialog', { name: 'Diagram' }) as HTMLDialogElement;
+    fireEvent.keyDown(document.body, { key: '+' });
+    const content = within(dialog).getByTestId('diagram-pane').firstElementChild as HTMLElement;
+    const drawing = within(dialog).getByTestId('diagram');
+    for (const text of ['\nMore ', 'text, ', `then ${DOCS[1].path}.`]) await calls[0].send({ type: 'text', text });
+    await calls[0].send({ type: 'done', sources: [], incomplete: false });
+    await calls[0].end();
+    expect(document.querySelector('dialog')).toBe(dialog);
+    expect(dialog.open).toBe(true);
+    expect(within(dialog).getByTestId('zoom-level').textContent).toBe('125 %');
+    expect(content.isConnected).toBe(true);
+    expect(within(dialog).getByTestId('diagram')).toBe(drawing); // not written again
+    expect(content.style.transform).toContain('scale(1.25)');
   });
 
   it('a finished diagram is drawn once while the answer streams', async () => {

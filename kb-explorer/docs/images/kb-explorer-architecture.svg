@@ -34,12 +34,12 @@
   <rect x="250" y="198" width="630" height="64" rx="8" class="pill"/>
   <text x="264" y="219" class="h">components/</text>
   <text x="264" y="238" class="s">TreeView · SearchBar · SearchResults · DocumentViewer · DocumentHeader · TableOfContents</text>
-  <text x="264" y="254" class="s">RelationsPanel · LinksPanel · ChatPanel · CodeBlock · MermaidDiagram · Badges</text>
+  <text x="264" y="254" class="s">RelationsPanel · LinksPanel · ChatPanel · CodeBlock · MermaidDiagram · DiagramDialog · Badges</text>
 
   <rect x="250" y="282" width="305" height="74" rx="8" class="pill"/>
   <text x="264" y="303" class="h">okf/</text>
   <text x="304" y="303" class="m">pure logic, each with a *.test.ts</text>
-  <text x="264" y="324" class="s">sidebar trees · search · links · relations</text>
+  <text x="264" y="324" class="s">sidebar trees · search · links · relations · zoom</text>
   <text x="264" y="342" class="s">chat · citations · diagrams · header · status · keyboard</text>
 
   <rect x="575" y="282" width="305" height="74" rx="8" class="pill"/>

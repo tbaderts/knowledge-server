@@ -128,7 +128,7 @@ class RepositoryConfinementTest {
 				assertThat(refused.statusCode()).as("%s %s", endpoint, path).isGreaterThanOrEqualTo(400)
 						.isEqualTo(missing.statusCode());
 				assertThat(refused.body()).doesNotContain(SECRET);
-				assertThat(comparable(refused)).as("%s %s", endpoint, path).isEqualTo(comparable(missing));
+				assertThat(comparable(refused, path)).as("%s %s", endpoint, path).isEqualTo(comparable(missing, "docs/no-such-file"));
 			}
 		}
 	}
@@ -190,9 +190,15 @@ class RepositoryConfinementTest {
 		}
 	}
 
-	/** An error body without the fields that differ between any two requests. */
-	private static ObjectNode comparable(HttpResponse<String> response) throws IOException {
+	/**
+	 * An error body without what differs between any two requests: the fields of the request itself, and
+	 * the path as the client sent it, which the detail repeats at its end.
+	 */
+	private static ObjectNode comparable(HttpResponse<String> response, String requested) throws IOException {
 		ObjectNode body = (ObjectNode) JSON.readTree(response.body());
+		String detail = body.path("detail").asText();
+		assertThat(detail).endsWith(": " + requested);
+		body.put("detail", detail.substring(0, detail.length() - requested.length()));
 		return body.remove(List.of("timestamp", "path", "requestId"));
 	}
 }

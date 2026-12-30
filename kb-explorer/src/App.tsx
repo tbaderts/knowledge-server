@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { ArrowLeft, MessageSquare } from 'lucide-react';
 import KbLogo from './components/KbLogo';
 import SearchBar from './components/SearchBar';
@@ -12,6 +12,7 @@ import RelationsPanel from './components/RelationsPanel';
 import ChatPanel from './components/ChatPanel';
 import { useChat } from './hooks/useChat';
 import { kbApi } from './services/api';
+import { createQueryClient } from './services/queryClient';
 import type { SearchFilters } from './okf/search';
 import { docFromLocation, locationForDoc } from './okf/links';
 import { INITIAL_SESSION, searchSession } from './okf/searchSession';
@@ -41,7 +42,7 @@ async function runSearch(query: string, filters: SearchFilters, mode: SearchMode
  * the TOC with the links panel.
  */
 function App({ queryClient }: { queryClient?: QueryClient }) {
-  const [client] = useState(() => queryClient ?? new QueryClient());
+  const [client] = useState(() => queryClient ?? createQueryClient());
   // A deep link ?doc=<path>#anchor opens that document on load
   const [initial] = useState(() => docFromLocation(window.location.search, window.location.hash));
   const [selectedDoc, setSelectedDoc] = useState<string | null>(initial.path);

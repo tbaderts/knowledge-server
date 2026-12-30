@@ -150,6 +150,11 @@ inside both retrievers, so `topK` is filled with the best sections of the scope 
 up after an unrestricted search. BM25 statistics (IDF) are computed over all repositories together;
 use the `repository` filter for a focused search in one of them. Excerpts are about 400 characters.
 
+Each retriever contributes its best 200 chunks for any `topK` up to 50, so `topK` says how much of the
+ranking is returned and does not change its order: the first 5 of 20 results are the 5 results of
+`topK=5`. Longer lists, possible over REST only, draw on four chunks per result: their order can
+differ, and with many long sections a list can be shorter than `topK`.
+
 **Embeddings: optional, cached, graceful.** `EmbeddingService` wraps one Spring AI
 `EmbeddingModel`. `EmbeddingProviderEnvironment` selects it at startup from
 `knowledge.index.embeddings.provider`: Spring AI's Ollama model, or `OpenRouterEmbeddingModel`.
@@ -295,7 +300,9 @@ Served under `/api/kb` with the `local` and `dev` profiles, for kb-explorer.
 | `GET /chat/status` | `{available, provider, model, reason}`: whether chat answers, through which provider and model, and why not |
 | `POST /chat` | Body `{messages: [{role: "user" \| "assistant", content}]}`, ending with the question. Streams `text/event-stream`: `text` `{text}` and `tool` `{name}` events, then one `done` `{sources, incomplete}` or `error` `{message}` |
 
-An unknown `repository` is a `400` with an RFC 7807 `application/problem+json` body. CORS allows the
+These errors have an RFC 7807 `application/problem+json` body: `400` for an unknown `repository` or a `topK`
+below 1, and `404` when `/documents/read` or `/documents/sections` gets a path that names no document
+in the repositories (a path that leads outside them gets the same answer). CORS allows the
 Vite dev server origins `http://localhost:5173` to `5177`.
 
 ### Chat
@@ -339,6 +346,11 @@ Vite dev server origins `http://localhost:5173` to `5177`.
   hidden reasoning. Larger models spill onto the CPU and get much slower. For faster local answers,
   try a non-thinking model (e.g. `qwen3:4b-instruct`); for better and faster ones, the `anthropic`
   provider. Ollama unloads idle models when it needs room, but not memory held by other programs.
+- **Streaming.** The server passes each piece of text on as it arrives, so how smoothly an answer
+  appears depends on the model. Measured against the Anthropic API on 2026-12-30: after a tool call,
+  `claude-haiku-5-5` (the default) streams word by word, while `claude-sonnet-5-5` and
+  `claude-sonnet-5-6` send the whole answer at once when it is finished. No request setting that was
+  tried changes that. Until the text comes, kb-explorer shows what the answer is doing.
 - **Sources.** The final `done` event lists the documents the tools found or read, each once, in
   first-seen order. Only real document paths are listed; the model's own text never adds one.
 - **Limits.**

@@ -5,6 +5,7 @@ import java.util.List;
 import io.kbserver.docs.ConceptLinks;
 import io.kbserver.docs.ConceptRelations;
 import io.kbserver.docs.ConceptLinks.Link;
+import io.kbserver.docs.DocumentNotFoundException;
 import io.kbserver.docs.DocumentRepository;
 import io.kbserver.docs.DocumentRepository.DocContent;
 import io.kbserver.docs.DocumentRepository.DocMeta;
@@ -37,7 +38,8 @@ import reactor.core.scheduler.Schedulers;
  * embedded Lucene knowledge index over the configured knowledge repositories.
  *
  * Scores are fused rank scores (BM25 + RRF), not term counts. Every listing and search takes an
- * optional {@code repository} filter; an unknown repository name is a 400 Problem+JSON response.
+ * optional {@code repository} filter; an unknown repository name and a {@code topK} below 1 are a
+ * 400, a document that does not exist is a 404, all as Problem+JSON.
  *
  * Active with the 'local' profile (run-server / bootRun) and the 'dev' profile (docker compose),
  * the two profiles that run the reactive web server; not in pure stdio mode.
@@ -143,7 +145,8 @@ public class KnowledgeApiController {
             @RequestParam(required = false) String filterTag,
             @RequestParam(required = false) String repository) {
         log.info("[API] GET /api/kb/search/keyword?query={}&repository={}", query, repository);
-        SearchResponse response = index.search(query, topK, filterCategory, filterStatus,
+        int k = checkedTopK(topK);
+        SearchResponse response = index.search(query, k, filterCategory, filterStatus,
                 filterType, filterTag, checkedRepository(repository), SearchMode.KEYWORD);
         List<KeywordHit> hits = response.hits().stream()
                 .map(h -> new KeywordHit(h.path(), h.score(), snippet(h), h.repository()))
@@ -160,8 +163,9 @@ public class KnowledgeApiController {
             @RequestParam(required = false) String repository) {
         log.info("[API] GET /api/kb/search/semantic?query={}&repository={}", query, repository);
         String repo = checkedRepository(repository);
+        int k = checkedTopK(topK);
         return Mono.fromCallable(() -> ResponseEntity.ok(toHybridHits(
-                        index.search(query, topK, null, null, filterType, filterTag, repo, SearchMode.SEMANTIC))))
+                        index.search(query, k, null, null, filterType, filterTag, repo, SearchMode.SEMANTIC))))
                 .subscribeOn(Schedulers.boundedElastic());
     }
 
@@ -178,8 +182,9 @@ public class KnowledgeApiController {
         // Reciprocal Rank Fusion is weight-free by design.
         log.info("[API] GET /api/kb/search/hybrid?query={}&repository={}", query, repository);
         String repo = checkedRepository(repository);
+        int k = checkedTopK(topK);
         return Mono.fromCallable(() -> ResponseEntity.ok(toHybridHits(
-                        index.search(query, topK, null, null, filterType, filterTag, repo, SearchMode.HYBRID))))
+                        index.search(query, k, null, null, filterType, filterTag, repo, SearchMode.HYBRID))))
                 .subscribeOn(Schedulers.boundedElastic());
     }
 
@@ -189,16 +194,33 @@ public class KnowledgeApiController {
         return ResponseEntity.ok(new HealthResponse("Knowledge API is running", stats.documentCount()));
     }
 
-    /** An unknown repository filter: RFC 7807 Problem+JSON, 400. */
+    /** An unknown repository filter: 400. */
     @ExceptionHandler(UnknownRepositoryException.class)
     public ResponseEntity<ProblemDetail> unknownRepository(UnknownRepositoryException e) {
-        log.info("[API] {}", e.getMessage());
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
-        problem.setTitle("Unknown repository");
-        return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
+        return problem(HttpStatus.BAD_REQUEST, "Unknown repository", e);
+    }
+
+    /** A {@code topK} that asks for no results: 400. */
+    @ExceptionHandler(InvalidTopKException.class)
+    public ResponseEntity<ProblemDetail> invalidTopK(InvalidTopKException e) {
+        return problem(HttpStatus.BAD_REQUEST, "Invalid topK", e);
+    }
+
+    /** No such document, or a path outside the repositories: 404, without telling which of the two. */
+    @ExceptionHandler(DocumentNotFoundException.class)
+    public ResponseEntity<ProblemDetail> documentNotFound(DocumentNotFoundException e) {
+        return problem(HttpStatus.NOT_FOUND, "Document not found", e);
     }
 
     // ----- helpers -----
+
+    /** An RFC 7807 Problem+JSON answer. */
+    private static ResponseEntity<ProblemDetail> problem(HttpStatus status, String title, RuntimeException e) {
+        log.info("[API] {}", e.getMessage());
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
+        problem.setTitle(title);
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
+    }
 
     /** The repository filter, null when absent; an unknown name is rejected. */
     private String checkedRepository(String repository) {
@@ -212,6 +234,13 @@ public class KnowledgeApiController {
                             .map(KnowledgeRepository::name).toList()));
         }
         return name;
+    }
+
+    private static int checkedTopK(int topK) {
+        if (topK < 1) {
+            throw new InvalidTopKException("topK must be at least 1, was " + topK);
+        }
+        return topK;
     }
 
     private static List<HybridHit> toHybridHits(SearchResponse response) {
@@ -246,6 +275,11 @@ public class KnowledgeApiController {
     /** A repository filter that names no configured repository. */
     static class UnknownRepositoryException extends RuntimeException {
         UnknownRepositoryException(String message) { super(message); }
+    }
+
+    /** A {@code topK} below 1. */
+    static class InvalidTopKException extends RuntimeException {
+        InvalidTopKException(String message) { super(message); }
     }
 
     // ----- response records (the shapes kb-explorer's api.ts consumes) -----

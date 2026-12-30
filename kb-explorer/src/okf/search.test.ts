@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decorateHits, searchParams } from './search.ts';
+import { decorateHits, resultCount, searchParams } from './search.ts';
 import { DOCS } from './fixtures.ts';
 
 test('decorates hits from the document list (unknown paths get their file name as title)', () => {
@@ -32,4 +32,10 @@ test('search params carry the repository filter; hits carry their repository', (
   ], DOCS);
   assert.equal(known.repository, 'sample');
   assert.equal(other.repository, 'handbook');
+});
+
+test('resultCount names the sections found and the documents they are in', () => {
+  assert.equal(resultCount([{ path: 'kb/a.md' }, { path: 'kb/b.md' }, { path: 'kb/a.md' }]), '3 sections in 2 documents');
+  assert.equal(resultCount([{ path: 'kb/a.md' }, { path: 'kb/a.md' }]), '2 sections in 1 document');
+  assert.equal(resultCount([{ path: 'kb/a.md' }]), '1 section in 1 document');
 });

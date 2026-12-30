@@ -101,8 +101,8 @@ class ScopedSearchTest {
     @Test
     void pathsAreAppliedBeforeTheCandidateWindow() throws IOException {
         Path dir = Files.createDirectories(root.resolve("crowd"));
-        for (int i = 1; i <= 60; i++) {
-            Files.writeString(dir.resolve("n%02d.md".formatted(i)),
+        for (int i = 1; i <= 210; i++) {
+            Files.writeString(dir.resolve("n%03d.md".formatted(i)),
                     "# Noise %d\n\nThe zimblat valve, zimblat valve, zimblat valve number %d.\n".formatted(i, i));
         }
         Files.writeString(dir.resolve("target.md"), """
@@ -114,14 +114,14 @@ class ScopedSearchTest {
                 """);
         KnowledgeIndexService index = IndexTestSupport.buildIndex("crowd=" + dir);
 
-        // with a window wide enough for everything, the target ranks behind all 60 noise sections
-        SearchResponse all = index.search("zimblat valve", 100, null, null, null, null, null, null, SearchMode.KEYWORD);
+        // with a window wide enough for everything, the target ranks behind all 210 noise sections
+        SearchResponse all = index.search("zimblat valve", 300, null, null, null, null, null, null, SearchMode.KEYWORD);
         SearchHit target = all.hits().stream().filter(h -> h.path().equals("crowd/target.md")).findFirst().orElseThrow();
-        assertThat(target.keywordRank()).isGreaterThan(50);
+        assertThat(target.keywordRank()).isGreaterThan(200);
 
-        // topK=5 means 50 candidates: the target is not even among them
+        // each retriever contributes 200 candidates: the target is not even among them
         SearchResponse top5 = index.search("zimblat valve", 5, null, null, null, null, null, null, SearchMode.KEYWORD);
-        assertThat(top5.totalMatches()).isEqualTo(50);
+        assertThat(top5.totalMatches()).isEqualTo(200);
         assertThat(top5.hits()).extracting(SearchHit::path).doesNotContain("crowd/target.md");
 
         // restricted to the target, the same topK finds it: the paths are part of the query

@@ -1,7 +1,9 @@
 package io.kbserver.chat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 
 /**
  * Anthropic's Messages API ({@code POST /v1/messages}, streamed as server-sent events): the first
@@ -13,6 +15,11 @@ final class AnthropicStub {
     }
 
     static StubHttpServer toolCallThenText(String tool, String inputJson, String text) {
+        return toolCallThenText(tool, inputJson, List.of(text), () -> { });
+    }
+
+    /** The text in several pieces; {@code beforeLast} runs when all but the last one are sent. */
+    static StubHttpServer toolCallThenText(String tool, String inputJson, List<String> texts, Runnable beforeLast) {
         AtomicInteger calls = new AtomicInteger();
         return new StubHttpServer().handle(r -> {
             if (!r.path().endsWith("/messages")) {
@@ -25,13 +32,24 @@ final class AnthropicStub {
                             event("content_block_delta", "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":" + quote(inputJson) + "}}"),
                             event("content_block_stop", "{\"type\":\"content_block_stop\",\"index\":0}"),
                             stop("tool_use")))
-                    : sse(List.of(
-                            start(),
-                            event("content_block_start", "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}"),
-                            event("content_block_delta", "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":" + quote(text) + "}}"),
-                            event("content_block_stop", "{\"type\":\"content_block_stop\",\"index\":0}"),
-                            stop("end_turn")));
+                    : text(texts, beforeLast);
         });
+    }
+
+    private static StubHttpServer.Response text(List<String> texts, Runnable beforeLast) {
+        List<String> events = new ArrayList<>();
+        events.add(start() + event("content_block_start", "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}"));
+        for (String text : texts) {
+            events.add(event("content_block_delta", "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":" + quote(text) + "}}"));
+        }
+        int last = events.size() - 1;
+        events.set(last, events.get(last) + event("content_block_stop", "{\"type\":\"content_block_stop\",\"index\":0}") + stop("end_turn"));
+        return new StubHttpServer.Response(200, "text/event-stream", () -> IntStream.rangeClosed(0, last).mapToObj(i -> {
+            if (i == last) {
+                beforeLast.run();
+            }
+            return events.get(i);
+        }).iterator());
     }
 
     /** An authentication failure whose message echoes the key it was given, as a careless provider might. */

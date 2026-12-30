@@ -3,6 +3,7 @@ package io.kbserver.docs;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Instant;
@@ -106,8 +107,8 @@ public class DocumentRepository {
      * @param relativePath a portable path ({@code <repository>/<path>}), or a path relative to a
      *                     repository root (tried in configuration order)
      * @return the full file content as a string
-     * @throws IllegalArgumentException if the path cannot be resolved
-     * @throws DomainDocReadException   on I/O failure
+     * @throws DocumentNotFoundException if the path cannot be resolved
+     * @throws DomainDocReadException    on I/O failure
      */
     public String readContent(String relativePath) {
         return readResolved(relativePath).content();
@@ -121,7 +122,7 @@ public class DocumentRepository {
      *                  without {@code .md} and the repository prefix
      * @return the document, its current portable path, and {@code movedFrom} = {@code requested}
      *         when it was found through an alias ({@code null} otherwise)
-     * @throws IllegalArgumentException if neither the path nor an alias matches
+     * @throws DocumentNotFoundException if neither the path nor an alias matches
      */
     public ResolvedDoc readResolved(String requested) {
         Path resolved = resolveAgainstBases(requested);
@@ -129,7 +130,7 @@ public class DocumentRepository {
         if (resolved == null) {
             resolved = resolveAlias(requested).orElse(null);
             if (resolved == null) {
-                throw new IllegalArgumentException("Document not found in the configured knowledge repositories: " + requested);
+                throw new DocumentNotFoundException(requested);
             }
             movedFrom = requested;
             log.info("[Docs] '{}' moved to '{}'", requested, relativize(resolved));
@@ -228,9 +229,14 @@ public class DocumentRepository {
         return null;
     }
 
-    /** The accepted file at {@code sub} under the repository root, or null (also for paths escaping the root). */
+    /** The accepted file at {@code sub} under the repository root, or null (also for paths escaping the root, and for text that is no path). */
     private static Path inside(KnowledgeRepository repo, String sub, BiPredicate<KnowledgeRepository, Path> accepted) {
-        Path p = repo.root().resolve(sub).normalize();
+        Path p;
+        try {
+            p = repo.root().resolve(sub).normalize();
+        } catch (InvalidPathException e) {
+            return null;
+        }
         return p.startsWith(repo.root()) && accepted.test(repo, p) ? p : null;
     }
 

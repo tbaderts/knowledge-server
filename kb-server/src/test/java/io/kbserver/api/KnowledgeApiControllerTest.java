@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -237,6 +238,66 @@ class KnowledgeApiControllerTest {
                 .jsonPath("$.length()").isEqualTo(2)
                 .jsonPath("$[0].title").isEqualTo("Widget Intake")
                 .jsonPath("$[0].lineNumber").isEqualTo(14); // the file line of "# Widget Intake"
+    }
+
+    /** Real documents next to the repository: only the confinement keeps them from being served. */
+    @Test
+    void documentOutsideTheRepositoryIs404(@TempDir Path parent) throws IOException {
+        Path repo = Files.createDirectory(parent.resolve("inside"));
+        Files.writeString(repo.resolve("in.md"), "# In\n\nServed.\n");
+        Path outside = Files.writeString(parent.resolve("outside.md"), "# Out\n\nNot for clients.\n");
+        MarkdownParser parser = new MarkdownParser();
+        DocumentRepository repository = new DocumentRepository(io.kbserver.docs.RepositoryProperties.of("inside=" + repo), parser);
+        WebTestClient confined = WebTestClient.bindToController(new KnowledgeApiController(repository, parser,
+                IndexTestSupport.buildIndex("inside=" + repo), new ConceptLinks(repository),
+                new io.kbserver.docs.ConceptRelations(repository))).build();
+
+        for (String endpoint : new String[] {"/api/kb/documents/read", "/api/kb/documents/sections"}) {
+            confined.get().uri(b -> b.path(endpoint).queryParam("path", "inside/in.md").build())
+                    .exchange().expectStatus().isOk();
+            for (String path : new String[] {"../outside.md", "inside/../outside.md", "inside/../../inside/../outside.md", outside.toString()}) {
+                confined.get().uri(b -> b.path(endpoint).queryParam("path", path).build())
+                        .exchange().expectStatus().isNotFound()
+                        .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+            }
+        }
+    }
+
+    /** Missing, escaping, absolute, not a document, and not a valid path at all: all look the same. */
+    @ParameterizedTest
+    @ValueSource(strings = {"nope/unknown.md", "../../etc/passwd", "/etc/passwd", "../outside.md", "secret.env", "bad\0name.md"})
+    void missingDocumentIs404ProblemJson(String path) throws IOException {
+        Files.writeString(kb.resolve("secret.env"), "KEY=1\n");
+        for (String endpoint : new String[] {"/api/kb/documents/read", "/api/kb/documents/sections"}) {
+            client.get().uri(b -> b.path(endpoint).queryParam("path", "{path}").build(path))
+                    .exchange().expectStatus().isNotFound()
+                    .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                    .expectBody()
+                    .jsonPath("$.title").isEqualTo("Document not found")
+                    .jsonPath("$.status").isEqualTo(404)
+                    .jsonPath("$.detail").value(d -> org.assertj.core.api.Assertions.assertThat((String) d)
+                            .contains(path).doesNotContain(kb.toString()));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"keyword, 0", "keyword, -1", "semantic, 0", "semantic, -1", "hybrid, 0", "hybrid, -1"})
+    void topKBelowOneIs400ProblemJson(String mode, int topK) {
+        client.get().uri(b -> b.path("/api/kb/search/" + mode).queryParam("query", "widgets").queryParam("topK", topK).build())
+                .exchange().expectStatus().isBadRequest()
+                .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .expectBody()
+                .jsonPath("$.title").isEqualTo("Invalid topK")
+                .jsonPath("$.status").isEqualTo(400)
+                .jsonPath("$.detail").isEqualTo("topK must be at least 1, was " + topK);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"keyword, 1", "hybrid, 1", "semantic, 0"}) // no embeddings here: semantic search finds nothing
+    void topKOfOneReturnsAtMostOneHit(String mode, int hits) {
+        client.get().uri(b -> b.path("/api/kb/search/" + mode).queryParam("query", "widgets").queryParam("topK", 1).build())
+                .exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.length()").isEqualTo(hits);
     }
 
     @Test

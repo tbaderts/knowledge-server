@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { HybridSearchHit, SearchMode } from '../types';
 import type { SearchSession } from '../okf/searchSession';
 import { kbApi } from '../services/api';
-import { decorateHits } from '../okf/search';
+import { decorateHits, resultCount } from '../okf/search';
 import { StatusPill, ToneBadge, TrustPill, TypePill, type Tone } from './Badges';
 
 interface SearchResultsProps {
@@ -86,7 +86,7 @@ export default function SearchResults({ status, error, results, searchQuery, sea
     <div>
       <div className="flex items-baseline justify-between border-b border-border bg-surface px-6 py-3">
         <p className="text-sm text-text">
-          {results.length} {results.length === 1 ? 'document' : 'documents'} for <span className="font-medium text-strong">“{searchQuery}”</span>
+          {resultCount(results)} for <span className="font-medium text-strong">“{searchQuery}”</span>
         </p>
         <span className="text-xs text-muted">{MATCH[searchMode]?.label ?? searchMode} search</span>
       </div>

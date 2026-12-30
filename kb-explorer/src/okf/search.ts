@@ -40,6 +40,12 @@ export function decorateHits<T extends { path: string; repository?: string }>(hi
   });
 }
 
+/** What a result list holds: each hit is a section, and a document can have several. */
+export function resultCount(hits: { path: string }[]): string {
+  const documents = new Set(hits.map((hit) => hit.path)).size;
+  return `${hits.length} ${hits.length === 1 ? 'section' : 'sections'} in ${documents} ${documents === 1 ? 'document' : 'documents'}`;
+}
+
 export function searchParams(query: string, topK: number, filters: SearchFilters = {}): URLSearchParams {
   const params = new URLSearchParams({ query, topK: topK.toString() });
   if (filters.type?.trim()) params.set('filterType', filters.type.trim());

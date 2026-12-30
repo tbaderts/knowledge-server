@@ -77,6 +77,14 @@ import lombok.extern.slf4j.Slf4j;
 public class KnowledgeIndexService {
 
     private static final int RRF_K = 60;
+    /**
+     * How many chunks each retriever contributes to the fusion, for lists of up to 50 results. The
+     * same for all of them: a section missing from one pool loses that half of its score, so the pool
+     * decides the order, and otherwise a short list would not be the top of a longer one.
+     */
+    private static final int CANDIDATES = 200;
+    /** Longer lists get more candidates, because the chunks of one section are merged into one hit. */
+    private static final int CANDIDATES_PER_RESULT = 4;
     private static final String FIELD_PATH = "path";
     private static final String FIELD_BODY = "body";
     private static final String FIELD_TITLE = "title";
@@ -252,7 +260,8 @@ public class KnowledgeIndexService {
         if (snap == null) {
             return new SearchResponse(List.of(), 0, false);
         }
-        int candidates = Math.max(50, topK * 10);
+        int candidates = (int) Math.min(Math.max(CANDIDATES, (long) topK * CANDIDATES_PER_RESULT),
+                Math.max(1, snap.searcher().getIndexReader().maxDoc()));
         Query filter = buildFilter(category, status, type, tag, repository, paths);
 
         List<ScoreDoc> keywordDocs = mode == SearchMode.SEMANTIC

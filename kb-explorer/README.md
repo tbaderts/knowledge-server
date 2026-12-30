@@ -60,7 +60,8 @@ src/
   default), or concepts grouped by OKF type (capabilities by maturity, requirements by id). Filter chips by status and
   trust tier.
 - **Search.** Hybrid (rank-fused, the default), keyword (BM25) or semantic (embeddings), with type, tag and
-  repository filters. `/` focuses the search, `Esc` clears it, and "Back to results" returns from an
+  repository filters. Each result is a section, so the header counts both, for example "20 sections in
+  12 documents". `/` focuses the search, `Esc` clears it, and "Back to results" returns from an
   opened document.
 - **Documents.** Markdown with GitHub-flavoured tables, syntax-highlighted code and Mermaid
   diagrams; an OKF header (type, status, trust, staleness, tags, sources); a table of contents;

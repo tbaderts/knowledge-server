@@ -82,6 +82,16 @@ describe('KB explorer', () => {
     await screen.findByText('Loan Lifecycle');
   });
 
+  it('the results header counts sections and documents', async () => {
+    api.searchHybrid.mockResolvedValue([hit(DOCS[0].path), hit(DOCS[1].path), hit(DOCS[0].path)]);
+    renderApp();
+    await search('loan');
+    expect((await screen.findByText(/^3 sections in 2 documents for/)).textContent).toBe('3 sections in 2 documents for “loan”');
+    api.searchHybrid.mockResolvedValue([hit(DOCS[0].path)]);
+    await search('checkout');
+    expect((await screen.findByText(/^1 section in 1 document for/)).textContent).toBe('1 section in 1 document for “checkout”');
+  });
+
   it('search bar is one compact row without emoji', async () => {
     renderApp();
     const group = screen.getByRole('group', { name: 'Search mode' });

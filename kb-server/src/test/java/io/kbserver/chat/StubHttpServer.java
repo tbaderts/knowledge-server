@@ -24,7 +24,11 @@ public final class StubHttpServer implements AutoCloseable {
         }
     }
 
-    public record Response(int status, String contentType, String body) {
+    /** The body goes out piece by piece, each sent before the next one is asked for. */
+    public record Response(int status, String contentType, Iterable<String> pieces) {
+        public Response(int status, String contentType, String body) {
+            this(status, contentType, List.of(body));
+        }
     }
 
     public final List<Request> requests = new CopyOnWriteArrayList<>();
@@ -43,11 +47,13 @@ public final class StubHttpServer implements AutoCloseable {
                     Map.copyOf(exchange.getRequestHeaders()), body);
             requests.add(request);
             Response response = handler.apply(request);
-            byte[] bytes = response.body().getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", response.contentType());
-            exchange.sendResponseHeaders(response.status(), bytes.length);
+            exchange.sendResponseHeaders(response.status(), 0); // 0: length unknown, chunked
             try (OutputStream out = exchange.getResponseBody()) {
-                out.write(bytes);
+                for (String piece : response.pieces()) {
+                    out.write(piece.getBytes(StandardCharsets.UTF_8));
+                    out.flush();
+                }
             }
         });
         server.start();

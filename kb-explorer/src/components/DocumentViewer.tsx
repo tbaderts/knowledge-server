@@ -3,11 +3,11 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { AlertTriangle, Copy, Check } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { omsCodeTheme } from '../theme/codeTheme';
 import { kbApi } from '../services/api';
 import { stripFrontMatter } from '../utils/frontMatter';
-import { resolveDocLink, slugify } from '../okf/links';
+import { resolveDocLink, serverAnchors, slugify } from '../okf/links';
 import DocumentHeader from './DocumentHeader';
 import MermaidDiagram from './MermaidDiagram';
 import HomePage from './HomePage';
@@ -15,6 +15,10 @@ import HomePage from './HomePage';
 interface DocumentViewerProps {
   selectedDoc: string | null;
   anchor?: string;
+  /** Changes each time a document is opened, so opening the same anchor again scrolls to it again. */
+  visit?: number;
+  /** Whether the document is the view shown; it stays mounted while the chat is. */
+  active?: boolean;
   onSelectDoc: (path: string, anchor?: string) => void;
 }
 
@@ -28,11 +32,17 @@ function textOf(children: React.ReactNode): string {
   return '';
 }
 
+/** Scrolls to the heading with this id, or to the one kb-server names so in search results and chat answers. */
 function scrollToAnchor(anchor: string) {
-  window.document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  let heading = window.document.getElementById(anchor);
+  if (!heading) {
+    const headings = [...window.document.querySelectorAll<HTMLElement>('[data-document-body] :is(h1, h2, h3, h4, h5, h6)')];
+    heading = headings[serverAnchors(headings.map((h) => h.textContent ?? '')).indexOf(anchor)] ?? null;
+  }
+  heading?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-export default function DocumentViewer({ selectedDoc, anchor, onSelectDoc }: DocumentViewerProps) {
+export default function DocumentViewer({ selectedDoc, anchor, visit, active = true, onSelectDoc }: DocumentViewerProps) {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   const { data: document, isLoading, error } = useQuery({
@@ -43,13 +53,18 @@ export default function DocumentViewer({ selectedDoc, anchor, onSelectDoc }: Doc
   const { data: documents } = useQuery({ queryKey: ['documents'], queryFn: () => kbApi.listDocuments() });
   const meta = documents?.find((d) => d.path === selectedDoc);
 
-  // Scroll to the requested anchor once the document is rendered
+  // Scroll to the requested anchor once the document is rendered and shown, and only once per opening
+  const scrolledFor = useRef<string | null>(null);
   useEffect(() => {
-    if (document && anchor) {
-      const timer = setTimeout(() => scrollToAnchor(anchor), 50);
-      return () => clearTimeout(timer);
-    }
-  }, [document, anchor]);
+    const opening = anchor ? `${visit} ${selectedDoc}#${anchor}` : null;
+    if (!anchor) scrolledFor.current = null;
+    if (!document || !anchor || !active || scrolledFor.current === opening) return;
+    const timer = setTimeout(() => {
+      scrolledFor.current = opening;
+      scrollToAnchor(anchor);
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [document, selectedDoc, anchor, visit, active]);
 
   const handleCopyCode = (code: string) => {
     navigator.clipboard.writeText(code);
@@ -93,7 +108,7 @@ export default function DocumentViewer({ selectedDoc, anchor, onSelectDoc }: Doc
   return (
     <div className="mx-auto max-w-4xl px-8 py-6">
       <DocumentHeader doc={meta} onSelectDoc={(path) => onSelectDoc(path)} />
-      <div className="markdown-content">
+      <div className="markdown-content" data-document-body>
         <ReactMarkdown
           // GitHub-flavoured Markdown: tables, strikethrough, task lists and bare-URL links.
           remarkPlugins={[remarkGfm]}

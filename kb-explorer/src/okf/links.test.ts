@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveDocLink, classifySource, slugify, docFromLocation, locationForDoc } from './links.ts';
+import { resolveDocLink, classifySource, slugify, serverAnchors, docFromLocation, locationForDoc } from './links.ts';
 
 test('deep links: ?doc=<path>#anchor round-trips', () => {
   const path = 'sample/capabilities/loan checkout.md';
@@ -16,6 +16,23 @@ test('heading slugs match markdown anchors', () => {
   assert.equal(slugify('Loan State & Renewal State'), 'loan-state--renewal-state');
   assert.equal(slugify('`LoanCreateCmd` (REST)'), 'loancreatecmd-rest');
   assert.equal(slugify('Ä Übersicht'), 'ä-übersicht');
+});
+
+test('an anchor with a percent sign or an umlaut survives the URL; a malformed one does not throw', () => {
+  for (const anchor of ['50%-rule', 'übersicht']) {
+    const [search, hash] = locationForDoc('sample/a.md', anchor).split('#');
+    assert.deepEqual(docFromLocation(search, `#${hash}`), { path: 'sample/a.md', anchor });
+  }
+  assert.deepEqual(docFromLocation('?doc=sample/a.md', '#50%-rule'), { path: 'sample/a.md', anchor: '50%-rule' });
+  // react-markdown percent-encodes the target of a link
+  assert.deepEqual(resolveDocLink('sample/a.md', 'b.md#%C3%BCbersicht'), { kind: 'doc', path: 'sample/b.md', anchor: 'übersicht' });
+  assert.deepEqual(resolveDocLink('sample/a.md', '#%C3%BCbersicht'), { kind: 'anchor', anchor: 'übersicht' });
+});
+
+test('the anchors the server gives to headings', () => {
+  // the same rules as MarkdownAnchors in kb-server
+  assert.deepEqual(serverAnchors(['The loan_copy table', 'Search & filters', 'Example', 'Example', 'Example', 'Ä Übersicht']),
+    ['the-loancopy-table', 'search-filters', 'example', 'example-1', 'example-2', 'ä-übersicht']);
 });
 
 const FROM = 'sample/capabilities/loan-checkout.md';

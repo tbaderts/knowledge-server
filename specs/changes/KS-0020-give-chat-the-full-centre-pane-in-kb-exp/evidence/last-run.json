@@ -1,0 +1,61 @@
+{
+  "ranAt": "2026-12-30T11:19:14.540Z",
+  "result": "pass",
+  "queuedSeconds": 0,
+  "modules": [
+    "kb-explorer",
+    "docs-check"
+  ],
+  "policy": {
+    "errors": [],
+    "warnings": [],
+    "scope": "changes since main (merge-base 891b4980)"
+  },
+  "commands": [
+    {
+      "module": "kb-explorer",
+      "command": "npm test",
+      "exitCode": 0,
+      "seconds": 17,
+      "log": "evidence/kb-explorer-1.log",
+      "ranAt": "2026-12-30T11:18:54.769Z"
+    },
+    {
+      "module": "docs-check",
+      "command": "node docs-check.mjs --root ../..",
+      "exitCode": 0,
+      "seconds": 0,
+      "log": "evidence/docs-check-1.log",
+      "ranAt": "2026-12-30T11:19:12.008Z"
+    },
+    {
+      "module": "docs-check",
+      "command": "npm test",
+      "exitCode": 0,
+      "seconds": 2,
+      "log": "evidence/docs-check-2.log",
+      "ranAt": "2026-12-30T11:19:12.008Z"
+    }
+  ],
+  "moduleRuns": {
+    "kb-explorer": {
+      "fingerprint": "5b3e709e23d4472e",
+      "commands": [
+        "npm test"
+      ],
+      "result": "pass",
+      "ranAt": "2026-12-30T11:18:54.769Z",
+      "reused": false
+    },
+    "docs-check": {
+      "fingerprint": "310f1d074cd4c5da",
+      "commands": [
+        "node docs-check.mjs --root ../..",
+        "npm test"
+      ],
+      "result": "pass",
+      "ranAt": "2026-12-30T11:19:12.008Z",
+      "reused": false
+    }
+  }
+}

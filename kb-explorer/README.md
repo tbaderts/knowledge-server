@@ -23,10 +23,10 @@ API and keeps no state of its own; the markdown files stay the source of truth.
 
 ![kb-explorer architecture: the App shell, components, okf logic, theme tokens and the services that call kb-server's REST API](docs/images/kb-explorer-architecture.svg)
 
-- `App.tsx` is the shell: a header with the search bar and the Chat button, the tree on the left,
-  the document or the search results in the middle, and the table of contents, relations and links
-  on the right (or the chat panel, while it is open). The
-  open document is in the URL (`?doc=<path>#anchor`), so deep links work.
+- `App.tsx` is the shell: a header with the search bar and the Document / Chat switch, the tree on
+  the left, and in the middle either the document (or the search results) or the chat. The table of
+  contents, relations and links are on the right of a document. The open document is in the URL
+  (`?doc=<path>#anchor`), so deep links work.
 - `components/` render; `okf/` decides. The sidebar trees, search parameters, link resolution,
   relations, the document header and status logic are pure functions in `src/okf/`, each with its
   own `*.test.ts`, so the behaviour is tested without a browser.
@@ -43,8 +43,8 @@ src/
 │                        # TableOfContents, RelationsPanel, LinksPanel, ChatPanel, HomePage,
 │                        # MermaidDiagram, Badges
 ├── hooks/               # useChat: the conversation and its requests
-├── okf/                 # pure logic: sidebar, search, searchSession, chat, links, relations,
-│                        # header, status, keyboard
+├── okf/                 # pure logic: sidebar, search, searchSession, chat, citations, links,
+│                        # relations, header, status, keyboard
 ├── services/            # api.ts (the /api/kb client), queries.ts (shared queries)
 ├── theme/               # tokens.css and the style and contrast tests
 ├── types/               # API types
@@ -72,15 +72,19 @@ src/
   document. A target that matches no document is struck through. The header shows the document's
   other names ("Also known as"). Both come from `GET /api/kb/documents/relations`; with a server
   that lacks the endpoint they are not shown.
-- **Chat.** The Chat button opens a panel that answers questions from the knowledge base through
-  kb-server's `/api/kb/chat`.
+- **Chat.** The Document / Chat switch in the header shows the chat in place of the document. It
+  answers questions from the knowledge base through kb-server's `/api/kb/chat`.
   - The answer streams in as Markdown and ends with its sources, the documents the model searched
-    or read; each opens in the viewer.
+    or read. A source, or the path of a known document in the answer's text (with or without
+    `#anchor`), switches to Document and opens it.
+  - Opening a document in the tree, a search, browser Back/Forward and the home link also switch to
+    Document. The conversation, a running answer, the unsent question and the scroll position are
+    kept.
   - Stop cancels an answer, Clear empties the conversation, and "Summarise this document" asks about
     the open document.
   - The conversation stays in the browser, and up to 10 earlier exchanges go with each question.
-  - The panel names the model answering and its provider, e.g. "qwen3:4b · Ollama".
-  - When chat is off on the server, the panel says why and the input is disabled.
+  - The chat names the model answering and its provider, e.g. "qwen3:4b · Ollama".
+  - When chat is off on the server, the chat says why and the input is disabled.
 - **Design tokens.** Colours and font sizes come only from `src/theme/tokens.css` (dark theme).
   `src/theme/styleRules.test.ts` and `src/theme/contrast.test.ts` enforce the rules and WCAG
   contrast.

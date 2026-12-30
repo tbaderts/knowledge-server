@@ -3,8 +3,8 @@ import { kbApi } from '../services/api';
 import { INITIAL_CHAT, chatSession, historyFor } from '../okf/chat';
 
 /**
- * The chat conversation and its actions. It lives in App, so the conversation survives closing the
- * panel and opening documents; Stop and Clear abort the request still running.
+ * The chat conversation and its actions. It lives in App, so the conversation survives
+ * switching to a document; Stop and Clear abort the request still running.
  */
 export function useChat() {
   const [state, dispatch] = useReducer(chatSession, INITIAL_CHAT);

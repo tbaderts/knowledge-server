@@ -106,7 +106,7 @@ host ports (`SERVER_PORT`, `UI_PORT`, and `MLFLOW_PORT` for the optional MLflow 
 fails, search is keyword only and the log says why (see
 [kb-server › Configuration](kb-server/README.md#configuration)).
 
-**Chat.** kb-explorer's Chat panel answers questions from the knowledge base through kb-server. It
+**Chat.** kb-explorer's Chat view answers questions from the knowledge base through kb-server. It
 is off by default. Two providers can answer:
 
 - **Ollama** (default, local). Pull a chat model with tool calling into the same Ollama

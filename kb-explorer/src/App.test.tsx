@@ -384,8 +384,12 @@ describe('existing behaviour still works', () => {
 
   it('one relations request per document, although the header mounts after the panel', async () => {
     // the relations answer first, the document body later: the header then finds the answer in place
+    let releaseBody = () => {};
+    const body = new Promise<void>((resolve) => {
+      releaseBody = resolve;
+    });
     api.readDocument.mockImplementation(async (path: string) => {
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      await body;
       return { path, content: `# ${path}\n\nBody of ${path}.`, totalLength: 10, from: 0, to: 10 };
     });
     api.getRelations.mockResolvedValue({
@@ -397,6 +401,7 @@ describe('existing behaviour still works', () => {
     renderApp();
     await within(pageAside()).findByRole('heading', { name: 'Relations (1)' });
     expect(screen.queryByText(`Body of ${DOCS[0].path}.`)).toBeNull();
+    releaseBody();
     await screen.findByText(`Body of ${DOCS[0].path}.`);
     await screen.findByText('Also known as:');
     await new Promise((resolve) => setTimeout(resolve, 20));

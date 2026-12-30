@@ -2,6 +2,7 @@ package io.kbserver.docs;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -18,25 +19,57 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * error and fails startup. A directory that does not exist is not an error: the repository is
  * reported as unavailable (see {@link DocumentRepository}).
  *
+ * <p>{@code search-exclude} lists folders, relative to the repository's directory, whose pages search
+ * leaves out. They are still listed, readable and linked. An absolute path or one that leaves the
+ * repository fails startup.
+ *
  * <pre>
  * knowledge:
  *   repositories:
  *     - name: handbook
  *       path: ../handbook
+ *       search-exclude: [drafts, archive/old]
  * </pre>
  *
- * Environment form: {@code KNOWLEDGE_REPOSITORIES_0_NAME}, {@code KNOWLEDGE_REPOSITORIES_0_PATH}, …
+ * Environment form: {@code KNOWLEDGE_REPOSITORIES_0_NAME}, {@code KNOWLEDGE_REPOSITORIES_0_PATH},
+ * {@code KNOWLEDGE_REPOSITORIES_0_SEARCHEXCLUDE} (comma-separated), …
  */
 @ConfigurationProperties("knowledge")
 public record RepositoryProperties(List<Repo> repositories) {
 
     private static final Pattern NAME = Pattern.compile("[a-z0-9][a-z0-9._-]*");
 
-    /** One configured repository. */
-    public record Repo(String name, String path) {}
+    /** One configured repository. {@code searchExclude} is normalised to {@code a/b} form. */
+    public record Repo(String name, String path, List<String> searchExclude) {
+
+        public Repo {
+            searchExclude = searchExclude == null ? List.of() : searchExclude.stream()
+                    .filter(folder -> !isBlank(folder))
+                    .map(folder -> relativeFolder(name, folder))
+                    .distinct()
+                    .toList();
+        }
+
+        private static String relativeFolder(String repository, String folder) {
+            String path = folder.trim().replace('\\', '/');
+            List<String> segments = Arrays.stream(path.split("/"))
+                    .filter(segment -> !segment.isEmpty() && !segment.equals("."))
+                    .toList();
+            if (path.startsWith("/") || path.matches("[A-Za-z]:.*") || segments.isEmpty() || segments.contains("..")) {
+                throw new IllegalArgumentException("Invalid search-exclude '" + folder + "' of knowledge repository '"
+                        + repository + "': use folders inside the repository, relative to its directory");
+            }
+            return String.join("/", segments);
+        }
+    }
 
     public RepositoryProperties {
         // An entry with neither name nor path is an unset optional slot (e.g. KB_REPO2_* in compose): skip it
+        if (repositories != null && repositories.stream()
+                .anyMatch(r -> isBlank(r.name()) && isBlank(r.path()) && !r.searchExclude().isEmpty())) {
+            throw new IllegalArgumentException("A knowledge repository has a search-exclude but no name and path:"
+                    + " set all of them in the same place, the environment or the configuration file");
+        }
         repositories = repositories == null ? List.of() : repositories.stream()
                 .filter(r -> !(isBlank(r.name()) && isBlank(r.path())))
                 .toList();
@@ -68,10 +101,10 @@ public record RepositoryProperties(List<Repo> repositories) {
         for (String spec : specs) {
             int eq = spec.indexOf('=');
             if (eq > 0) {
-                repos.add(new Repo(spec.substring(0, eq).trim(), spec.substring(eq + 1).trim()));
+                repos.add(new Repo(spec.substring(0, eq).trim(), spec.substring(eq + 1).trim(), List.of()));
             } else {
                 Path dir = Path.of(spec.trim()).toAbsolutePath().normalize();
-                repos.add(new Repo(dir.getFileName().toString(), spec.trim()));
+                repos.add(new Repo(dir.getFileName().toString(), spec.trim(), List.of()));
             }
         }
         return new RepositoryProperties(repos);

@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -186,6 +187,24 @@ public class ConceptRelations {
             frontier = next;
         }
         return result;
+    }
+
+    /**
+     * The paths of a document and of the documents related to it, in both directions and over all
+     * relation names, up to {@code depth} steps (1 to {@link #MAX_DEPTH}): what a search with
+     * {@code relatedTo} covers.
+     */
+    public Set<String> scope(String path, int depth) {
+        Set<String> scope = new LinkedHashSet<>();
+        scope.add(path);
+        for (Direction direction : Direction.values()) {
+            for (Related related : walk(path, direction, null, depth)) {
+                if (related.entity() != null) {
+                    scope.add(related.entity().path());
+                }
+            }
+        }
+        return scope;
     }
 
     /** Drops the cached graph; waits for a build in progress so that build cannot republish stale data. */

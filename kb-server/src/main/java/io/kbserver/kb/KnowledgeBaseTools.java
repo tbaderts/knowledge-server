@@ -3,7 +3,6 @@ package io.kbserver.kb;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -12,10 +11,8 @@ import java.util.Set;
 import io.kbserver.docs.ConceptLinks;
 import io.kbserver.docs.ConceptLinks.Link;
 import io.kbserver.docs.ConceptRelations;
-import io.kbserver.docs.ConceptRelations.Direction;
 import io.kbserver.docs.ConceptRelations.Entity;
 import io.kbserver.docs.ConceptRelations.Lookup;
-import io.kbserver.docs.ConceptRelations.Related;
 import io.kbserver.docs.ConceptRelations.Relation;
 import io.kbserver.docs.DocumentRepository;
 import io.kbserver.docs.DocumentRepository.DocMeta;
@@ -155,15 +152,7 @@ public class KnowledgeBaseTools {
             scopeOf = lookup.entity();
             scopeDepth = relatedDepth == null || relatedDepth < 1 ? 1
                     : Math.min(relatedDepth, ConceptRelations.MAX_DEPTH);
-            scope = new LinkedHashSet<>();
-            scope.add(scopeOf.path());
-            for (Direction direction : Direction.values()) {
-                for (Related related : conceptRelations.walk(scopeOf.path(), direction, null, scopeDepth)) {
-                    if (related.entity() != null) {
-                        scope.add(related.entity().path());
-                    }
-                }
-            }
+            scope = conceptRelations.scope(scopeOf.path(), scopeDepth);
         }
 
         int k = topK == null || topK <= 0 ? DEFAULT_TOP_K : Math.min(topK, MAX_TOP_K);

@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import io.kbserver.index.KnowledgeIndexService.SearchHit;
 import io.kbserver.index.KnowledgeIndexService.SearchMode;
@@ -236,5 +238,18 @@ class KnowledgeIndexServiceTest {
         SearchResponse draftOnly = index.search("loans", 10, null, "Complete", null, null, null,
                 java.util.Set.of(base + "/beta.md"), SearchMode.KEYWORD);
         assertTrue(draftOnly.hits().isEmpty(), "beta is a draft");
+    }
+
+    /** Decided by measurement (KS-0019): titles in front of the text made hybrid search worse for exact queries. */
+    @Test
+    void theEmbeddedTextIsTheSectionText() {
+        List<String> sent = new ArrayList<>();
+        KnowledgeIndexProperties properties = new KnowledgeIndexProperties();
+        KnowledgeIndexService embedded = IndexTestSupport.buildIndex("kb=" + kb, properties,
+                IndexTestSupport.recordingEmbeddings(properties, sent));
+
+        String text = embedded.search("flux capacitor calibration steps", 1, null, null, SearchMode.KEYWORD).hits().getFirst().text();
+        assertTrue(text.contains("## Calibration Steps"), text);
+        assertTrue(sent.contains(text), "the section is sent as it is in the page");
     }
 }

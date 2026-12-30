@@ -304,6 +304,26 @@ class ConceptRelationsTest {
     }
 
     @Test
+    void scopeIsTheDocumentAndItsNeighboursInBothDirections() throws IOException {
+        Path chain = Files.createDirectories(root.resolve("chain"));
+        String[] targets = {"two", "three", "four", "nowhere"};
+        String[] ids = {"one", "two", "three", "four"};
+        for (int i = 0; i < ids.length; i++) {
+            Files.writeString(chain.resolve(ids[i] + ".md"),
+                    "---\ntype: Thing\nid: %s\nrelations:\n  next: [%s]\n---\n# %s\n".formatted(ids[i], targets[i], ids[i]));
+        }
+        ConceptRelations chained = new ConceptRelations(
+                new DocumentRepository(RepositoryProperties.of("chain=" + chain), new MarkdownParser()));
+
+        assertThat(chained.scope("chain/two.md", 1))
+                .containsExactlyInAnyOrder("chain/two.md", "chain/one.md", "chain/three.md");
+        assertThat(chained.scope("chain/two.md", 2))
+                .containsExactlyInAnyOrder("chain/two.md", "chain/one.md", "chain/three.md", "chain/four.md");
+        // an unresolved target adds nothing
+        assertThat(chained.scope("chain/four.md", 1)).containsExactlyInAnyOrder("chain/four.md", "chain/three.md");
+    }
+
+    @Test
     void walkListsEveryRelationNameAndUnresolvedTargetsAtDistanceOne() {
         List<Related> all = relations.walk(A, Direction.OUTGOING, null, 2);
         assertThat(all).extracting(Related::relation, r -> r.entity() == null ? r.unresolvedText() : r.entity().path(),

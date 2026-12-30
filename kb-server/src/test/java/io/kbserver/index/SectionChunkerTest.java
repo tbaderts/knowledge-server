@@ -190,4 +190,15 @@ class SectionChunkerTest {
         p.setMaxSectionChars(500);
         return new SectionChunker(new MarkdownParser(), p);
     }
+
+    /** Decided by measurement (KS-0019): adding the names and the id did not improve search. */
+    @Test
+    void metadataHasTitleDescriptionAndTags() {
+        String page = "---\ntype: Requirement\nid: REQ-7\nnames: [fine, penalty]\ntitle: \"Late returns\"\n"
+                + "description: \"A fee per day.\"\ntags: [fees]\n---\n"
+                + "# Late returns\n\nThis text is long enough to stand alone as a section of the page.\n";
+
+        assertEquals("Late returns\nA fee per day.\nTags: fees\n",
+                productionLikeChunker().chunk("kb/late.md", page).getFirst().text());
+    }
 }

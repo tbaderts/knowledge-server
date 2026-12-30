@@ -6,6 +6,12 @@
 # required). Phrase queries the way a coding agent or a new colleague would ask, not as exact
 # title matches: vocabulary mismatch is what we are measuring.
 #
+# `everyday` holds queries in the words of someone who does not know the terms of the pages. They are
+# reported separately and have no floors: keyword search is expected to miss some of them.
+#
+# A query can be limited to one page and the pages related to it with `relatedTo` (path, id or name)
+# and `relatedDepth` (1 to 3, default 1), as in the MCP tool searchKnowledgeBase.
+#
 # Optional keys: `baseline` (floors for recall@5 and MRR; the test's defaults apply otherwise) and
 # `excludeFolders` (top-level folders that need no query). Another repository's golden set can be
 # run with -Pkb.eval.repository=<name>=<dir> -Pkb.eval.golden=<file>.
@@ -64,3 +70,34 @@ queries:
     expected:
       - sample/glossary.md
       - sample/concepts/late-fees.md
+
+  - query: "what happens when it expires"
+    relatedTo: reservations
+    expected:
+      - sample/concepts/reservations.md
+
+everyday:
+  - query: "what does it cost if I bring a book back too late"
+    expected:
+      - sample/concepts/late-fees.md
+
+  - query: "somebody else already has the novel I want"
+    expected:
+      - sample/concepts/reservations.md
+
+  - query: "can I keep it for another two weeks"
+    expected:
+      - sample/guides/renewals.md
+
+  - query: "I lost the thing I took home, do I have to pay"
+    expected:
+      - sample/concepts/late-fees.md
+      - sample/concepts/loan-lifecycle.md
+
+  - query: "what do I get if I pay for the better card"
+    expected:
+      - sample/concepts/membership.md
+
+  - query: "who changed this record and when"
+    expected:
+      - sample/decisions/ADR-001-event-log-for-loans.md

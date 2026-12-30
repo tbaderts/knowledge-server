@@ -81,15 +81,17 @@ To serve your own repositories with Docker Compose, copy `.env.example` to `.env
 ```bash
 KB_REPO_NAME=handbook          # the repository's name: the prefix of every document path
 KB_REPO_PATH=../handbook       # its directory on the host, mounted read-only
+#KB_REPO_SEARCH_EXCLUDE=drafts,archive/old # optional: folders that search leaves out (see below)
 
 KB_REPO2_NAME=wiki             # optional: a second repository, served alongside the first
 KB_REPO2_PATH=../wiki
+#KB_REPO2_SEARCH_EXCLUDE=
 
 #KB_RELATION_KEYS=partOf,owner # optional: front matter keys to read as relations (see below)
 ```
 
 Leave `KB_REPO2_*` unset for a single repository. For a third, copy the second slot in
-`docker-compose.yml` (its two environment entries and its volume). `.env.example` also lists the
+`docker-compose.yml` (its three environment entries and its volume). `.env.example` also lists the
 host ports (`SERVER_PORT`, `UI_PORT`, and `MLFLOW_PORT` for the optional MLflow service), the Ollama URL and the OTLP settings.
 
 **Semantic search.** Two providers can compute the embeddings:
@@ -130,12 +132,15 @@ knowledge:
   repositories:
     - name: handbook
       path: /srv/knowledge/handbook
+      search-exclude: [drafts, archive/old]   # optional
     - name: decisions
       path: /srv/knowledge/adr
 ```
 
 or as environment variables: `KNOWLEDGE_REPOSITORIES_0_NAME`, `KNOWLEDGE_REPOSITORIES_0_PATH`, then
-`_1_`, `_2_` and so on. The full reference is in
+`_1_`, `_2_` and so on. `search-exclude` names folders whose pages search leaves out and does not
+send to an embedding provider, such as drafts or generated material; they can still be opened and
+linked. The full reference is in
 [kb-server › Configuration](kb-server/README.md#configuration).
 
 **Documents** are markdown. Optional [Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format)
@@ -196,7 +201,8 @@ Every document is also an MCP resource (`kb://<repository>/<path>`), and two pro
 | Agent evals (Python, uv) | `cd tools/agent-evals && uv run pytest` | `uv run agent-evals` |
 
 - **Retrieval eval.** The kb-server tests include a retrieval eval (recall@5 and MRR over golden
-  queries, BM25-only) against the sample repository. To evaluate your own repository with your own
+  queries, keyword search only) against the sample repository. On request it also measures semantic and
+  hybrid search with an embedding provider. To evaluate your own repository with your own
   golden set, see [kb-server › Testing](kb-server/README.md#testing). The golden-set format is
   described in `kb-server/src/test/resources/retrieval-evals/golden-queries.yaml`.
 - **Agent evals.** The retrieval eval measures the index; the [agent evals](tools/agent-evals/)

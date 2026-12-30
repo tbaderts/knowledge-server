@@ -45,7 +45,9 @@ server:
 # Knowledge repositories: each has a name (the prefix of every document path it serves, e.g.
 # "sample/index.md") and a directory (absolute, or relative to the working directory). A directory
 # that does not exist is logged and reported as unavailable; the other repositories are still served.
-# Environment form: KNOWLEDGE_REPOSITORIES_0_NAME / KNOWLEDGE_REPOSITORIES_0_PATH, then _1_, …
+# search-exclude (optional) lists folders whose pages search leaves out; they can still be opened.
+# Environment form: KNOWLEDGE_REPOSITORIES_0_NAME / KNOWLEDGE_REPOSITORIES_0_PATH /
+# KNOWLEDGE_REPOSITORIES_0_SEARCHEXCLUDE=a,b, then _1_, …
 
 # knowledge.index: embedded Lucene index (BM25 + vector hybrid search with RRF fusion)
 knowledge:

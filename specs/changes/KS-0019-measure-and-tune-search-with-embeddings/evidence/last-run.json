@@ -1,0 +1,61 @@
+{
+  "ranAt": "2026-12-30T08:45:12.590Z",
+  "result": "pass",
+  "queuedSeconds": 0,
+  "modules": [
+    "kb-server",
+    "docs-check"
+  ],
+  "policy": {
+    "errors": [],
+    "warnings": [],
+    "scope": "changes since main (merge-base 3e27b5c9)"
+  },
+  "commands": [
+    {
+      "module": "kb-server",
+      "command": "./gradlew check",
+      "exitCode": 0,
+      "seconds": 95,
+      "log": "evidence/kb-server-1.log",
+      "ranAt": "2026-12-30T08:43:34.918Z"
+    },
+    {
+      "module": "docs-check",
+      "command": "node docs-check.mjs --root ../..",
+      "exitCode": 0,
+      "seconds": 1,
+      "log": "evidence/docs-check-1.log",
+      "ranAt": "2026-12-30T08:45:09.858Z"
+    },
+    {
+      "module": "docs-check",
+      "command": "npm test",
+      "exitCode": 0,
+      "seconds": 2,
+      "log": "evidence/docs-check-2.log",
+      "ranAt": "2026-12-30T08:45:09.858Z"
+    }
+  ],
+  "moduleRuns": {
+    "kb-server": {
+      "fingerprint": "9c949f06bfe4c56a",
+      "commands": [
+        "./gradlew check"
+      ],
+      "result": "pass",
+      "ranAt": "2026-12-30T08:43:34.918Z",
+      "reused": false
+    },
+    "docs-check": {
+      "fingerprint": "310f1d074cd4c5da",
+      "commands": [
+        "node docs-check.mjs --root ../..",
+        "npm test"
+      ],
+      "result": "pass",
+      "ranAt": "2026-12-30T08:45:09.858Z",
+      "reused": false
+    }
+  }
+}

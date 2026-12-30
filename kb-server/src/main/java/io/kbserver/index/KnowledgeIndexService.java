@@ -140,6 +140,7 @@ public class KnowledgeIndexService {
         // their own sequence (alphabetical on NTFS, arbitrary on Linux), so ties would rank differently.
         List<Path> found = documentRepository.findAllDocFiles().stream()
                 .filter(f -> !DocumentFileUtils.isReserved(f))
+                .filter(documentRepository::searched)
                 .toList();
         java.util.Map<Path, String> sortKeys = new java.util.HashMap<>();
         found.forEach(f -> sortKeys.computeIfAbsent(f, documentRepository::relativize));
@@ -166,8 +167,8 @@ public class KnowledgeIndexService {
         int dims = vectors.flatMap(v -> v.stream().filter(java.util.Objects::nonNull)
                         .findFirst().map(vec -> vec.length))
                 .orElse(0);
-        boolean anyVectors = vectors.map(v -> v.stream().anyMatch(java.util.Objects::nonNull))
-                .orElse(false);
+        int embedded = vectors.map(v -> (int) v.stream().filter(java.util.Objects::nonNull).count()).orElse(0);
+        boolean anyVectors = embedded > 0;
 
         try {
             Directory directory = new ByteBuffersDirectory();
@@ -184,7 +185,7 @@ public class KnowledgeIndexService {
 
             IndexStats stats = new IndexStats(files.size(), chunks.size(), totalBytes,
                     Instant.now().toString(), anyVectors,
-                    anyVectors ? embeddingService.getModelName() : null, dims);
+                    anyVectors ? embeddingService.getModelName() : null, dims, embedded);
 
             Snapshot old = this.snapshot;
             this.snapshot = new Snapshot(directory, reader, searcher, stats);
@@ -192,7 +193,7 @@ public class KnowledgeIndexService {
 
             log.info("[Index] Indexed {} documents as {} section chunks in {} ms (vector search: {})",
                     files.size(), chunks.size(), (System.nanoTime() - startNanos) / 1_000_000,
-                    anyVectors ? "enabled, " + dims + "-dim " + embeddingService.getModelName()
+                    anyVectors ? "enabled, " + embedded + " embedded, " + dims + "-dim " + embeddingService.getModelName()
                                : "disabled, BM25 only");
             return stats;
         } catch (IOException e) {
@@ -207,7 +208,7 @@ public class KnowledgeIndexService {
     public IndexStats getStats() {
         Snapshot snap = snapshot;
         return snap == null
-                ? new IndexStats(0, 0, 0, null, false, null, 0)
+                ? new IndexStats(0, 0, 0, null, false, null, 0, 0)
                 : snap.stats();
     }
 
@@ -482,7 +483,9 @@ public class KnowledgeIndexService {
     public record SearchResponse(List<SearchHit> hits, int totalMatches, boolean usedVectorSearch) {
     }
 
+    /** {@code embeddedChunks}: how many of the chunks have a vector; the others are found by keywords only. */
     public record IndexStats(int documentCount, int chunkCount, long totalBytes, String lastIndexedIso,
-                             boolean vectorSearchEnabled, String embeddingModel, int vectorDimensions) {
+                             boolean vectorSearchEnabled, String embeddingModel, int vectorDimensions,
+                             int embeddedChunks) {
     }
 }

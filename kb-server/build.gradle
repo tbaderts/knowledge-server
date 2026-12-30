@@ -71,7 +71,9 @@ tasks.named('test') {
 	inputs.dir('../examples/sample-knowledge').withPropertyName('sampleKnowledge').withPathSensitivity(PathSensitivity.RELATIVE)
 	// Run the retrieval eval against another knowledge repository and golden-query set:
 	//   ./gradlew test --tests '*RetrievalEvalTest' -Pkb.eval.repository=<name>=<dir> -Pkb.eval.golden=<file>
-	['kb.eval.repository', 'kb.eval.golden'].each { key ->
+	// and with semantic and hybrid search, which sends that repository's text to the provider:
+	//   -Pkb.eval.embeddings=openrouter|ollama [-Pkb.eval.embeddings.model=<model>] [-Pkb.eval.search-exclude=<folder>,<folder>]
+	['kb.eval.repository', 'kb.eval.golden', 'kb.eval.search-exclude', 'kb.eval.embeddings', 'kb.eval.embeddings.model'].each { key ->
 		if (project.hasProperty(key)) {
 			systemProperty key, project.property(key)
 			inputs.property(key, project.property(key))

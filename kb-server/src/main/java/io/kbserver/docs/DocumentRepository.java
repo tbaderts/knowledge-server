@@ -44,7 +44,13 @@ public class DocumentRepository {
             if (!available) {
                 log.warn("[Docs] Knowledge repository '{}' unavailable: {} does not exist", repo.name(), root);
             }
-            resolved.add(new KnowledgeRepository(repo.name(), root, available));
+            resolved.add(new KnowledgeRepository(repo.name(), root, available, repo.searchExclude()));
+            for (String folder : repo.searchExclude()) {
+                if (available && !Files.isDirectory(root.resolve(folder))) {
+                    log.warn("[Docs] search-exclude '{}' of knowledge repository '{}' is not a folder of it",
+                            folder, repo.name());
+                }
+            }
         }
         this.repositories = List.copyOf(resolved);
         if (repositories.isEmpty()) {
@@ -75,6 +81,31 @@ public class DocumentRepository {
         int slash = p.indexOf('/');
         String prefix = slash < 0 ? p : p.substring(0, slash);
         return hasRepository(prefix) ? Optional.of(prefix) : Optional.empty();
+    }
+
+    /**
+     * Whether search covers a document: false in a folder its repository leaves out
+     * ({@code search-exclude}), whichever symbolic links lead there. The repository is the one that
+     * names the document ({@link #relativize}).
+     *
+     * @param file a document as returned by {@link #findAllDocFiles}
+     */
+    public boolean searched(Path file) {
+        return available().stream().filter(repo -> file.startsWith(repo.root())).findFirst()
+                .map(repo -> repo.searchExclude().stream().noneMatch(folder -> within(file, repo.root().resolve(folder))))
+                .orElse(true);
+    }
+
+    private static boolean within(Path file, Path folder) {
+        if (file.startsWith(folder)) {
+            return true;
+        }
+        try {
+            return Files.isDirectory(folder) && file.toRealPath().startsWith(folder.toRealPath());
+        } catch (IOException e) {
+            log.warn("[Docs] {} is left out of search: {}", file, e.toString());
+            return true;
+        }
     }
 
     private List<KnowledgeRepository> available() {

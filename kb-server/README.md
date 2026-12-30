@@ -128,9 +128,10 @@ and citations coherent.
 
 **Indexing at startup.** `KnowledgeIndexService.rebuild()` runs on `ApplicationReadyEvent`:
 
-1. `DocumentRepository` walks every available repository and reads every document.
+1. `DocumentRepository` walks every available repository. Documents in a folder the repository leaves
+   out of search (`search-exclude`) are skipped, the others are read.
 2. `SectionChunker` turns each document into section chunks.
-3. `EmbeddingService` embeds the chunk texts if embeddings are enabled and the provider is reachable,
+3. `EmbeddingService` embeds the chunk texts, as they are in the page, if embeddings are enabled and the provider is reachable,
    serving unchanged chunks from its disk cache.
 4. The chunks are written to an in-memory Lucene index (`ByteBuffersDirectory`): analysed `body` and
    `title` fields for BM25 (EnglishAnalyzer), a cosine `KnnFloatVectorField` when a vector is
@@ -428,6 +429,7 @@ knowledge:
   repositories:                 # name = path prefix; path = directory (absolute or relative)
     - name: handbook
       path: ../handbook
+      search-exclude: [drafts]  # optional: folders whose pages search leaves out
     - name: decisions
       path: /srv/knowledge/adr
   relations:
@@ -478,6 +480,13 @@ The default configuration serves the sample repository, `../examples/sample-know
 `sample`. Repository names are lowercase (`[a-z0-9][a-z0-9._-]*`) and unique; a bad or duplicate
 name fails startup. The environment form is `KNOWLEDGE_REPOSITORIES_0_NAME` and
 `KNOWLEDGE_REPOSITORIES_0_PATH`, then `_1_` and so on, and `KNOWLEDGE_RELATIONS_KEYS=partOf,owner`.
+`search-exclude` of a repository (`KNOWLEDGE_REPOSITORIES_0_SEARCHEXCLUDE=drafts,archive/old`) lists
+folders, relative to its directory, whose pages search leaves out: they get no index entry and are
+not sent to an embedding provider. They are still listed, readable and linked. An absolute folder,
+or one with `..`, fails startup; a folder that does not exist is logged. Set it in the same place as
+the repository's name and path: the environment replaces the list of the configuration file, it does
+not add to it. When one repository lies inside another, list the inner one first: search names a
+document after the first repository that contains it, and applies its folders.
 Chat is `KNOWLEDGE_CHAT_ENABLED=true` with `KNOWLEDGE_CHAT_PROVIDER` (`ollama` or `anthropic`),
 `KNOWLEDGE_CHAT_MODEL=<model>` and, for Anthropic, `ANTHROPIC_API_KEY`.
 
@@ -526,8 +535,8 @@ keeps the repository free of names of any particular knowledge repository, and k
 in the lending-library domain of `examples/sample-knowledge` (no trading-domain identifiers).
 
 **Retrieval eval.** `RetrievalEvalTest` (tagged `eval`) runs golden queries against a knowledge
-repository and computes document-level recall@5 and MRR for BM25-only retrieval, so it needs no
-Ollama. The build fails if either drops below its floor. By default it runs
+repository and computes document-level recall@5 and MRR. It measures keyword search only, so it needs
+no embedding provider, and the build fails if either figure drops below its floor. By default it runs
 `src/test/resources/retrieval-evals/golden-queries.yaml` against the sample repository. To evaluate
 your own repository, keep a golden set next to it and run:
 
@@ -536,8 +545,20 @@ your own repository, keep a golden set next to it and run:
   -Pkb.eval.repository=<name>=<directory> -Pkb.eval.golden=<golden-queries.yaml>
 ```
 
-A golden file may set its own floors (`baseline: {recallAt5, mrr}`) and list top-level folders that
-need no query (`excludeFolders`). A change to retrieval (analyzer, chunking, fusion, embedding
+To measure semantic and hybrid search too, add `-Pkb.eval.embeddings=openrouter` (with
+`OPENROUTER_API_KEY` in the environment) or `ollama`, and optionally `-Pkb.eval.embeddings.model=<model>`.
+The eval then starts the application without a web server and measures its own wiring. With OpenRouter
+this sends the repository's text and the queries to the provider. Vectors are kept in
+`build/eval-index`, so a second run sends only the queries and what changed. The run fails, rather than report wrong
+figures, when a section or a query has no vector. `-Pkb.eval.search-exclude=<folder>,<folder>` leaves
+folders out as the server setting does, and `KNOWLEDGE_RELATIONS_KEYS` in the environment sets the
+relation keys.
+
+A golden file has `queries` and, optionally, `everyday`: queries in the words of someone who does not
+know the terms of the pages. Each set has its own figures per mode; the floors apply to keyword search
+on `queries` only. A query with `relatedTo` (path, id or name) and `relatedDepth` is limited to related
+pages, as in `searchKnowledgeBase`. The file may set its own floors (`baseline: {recallAt5, mrr}`) and
+list top-level folders that need no query (`excludeFolders`). A change to retrieval (analyzer, chunking, fusion, embedding
 model, prefixes) re-runs the eval and moves the floors: up on improvement, never silently down.
 
 **Adding a tool.** Annotate a method with `@Tool` on a `@Component`, list the component in

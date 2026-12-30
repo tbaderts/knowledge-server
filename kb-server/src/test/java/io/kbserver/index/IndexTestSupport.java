@@ -1,5 +1,8 @@
 package io.kbserver.index;
 
+import java.util.List;
+import java.util.Optional;
+
 import io.kbserver.docs.ConceptLinks;
 import io.kbserver.docs.ConceptRelations;
 import io.kbserver.docs.DocumentRepository;
@@ -35,6 +38,27 @@ public final class IndexTestSupport {
         return new EmbeddingService(modelProvider(model), properties, ollamaModel);
     }
 
+    /** Embeddings that keep the texts of the pages in {@code sent}. */
+    static EmbeddingService recordingEmbeddings(KnowledgeIndexProperties properties, List<String> sent) {
+        return new EmbeddingService(modelProvider(null), properties, "stub") {
+            @Override
+            public boolean isEnabled() {
+                return true;
+            }
+
+            @Override
+            public Optional<List<float[]>> embedDocuments(List<String> texts) {
+                sent.addAll(texts);
+                return Optional.of(texts.stream().map(EmbeddingStubs::vector).toList());
+            }
+
+            @Override
+            public Optional<float[]> embedQuery(String query) {
+                return Optional.of(EmbeddingStubs.vector(query));
+            }
+        };
+    }
+
     static ObjectProvider<EmbeddingModel> modelProvider(EmbeddingModel model) {
         return new ObjectProvider<>() {
             @Override
@@ -68,11 +92,16 @@ public final class IndexTestSupport {
 
     static KnowledgeIndexService buildIndex(String docPaths, KnowledgeIndexProperties properties,
                                             EmbeddingService embeddings) {
-        MarkdownParser parser = new MarkdownParser();
-        DocumentRepository repository = new DocumentRepository(io.kbserver.docs.RepositoryProperties.of(docPaths), parser);
+        DocumentRepository repository = new DocumentRepository(
+                io.kbserver.docs.RepositoryProperties.of(docPaths), new MarkdownParser());
+        return buildIndex(repository, properties, embeddings, new ConceptRelations(repository));
+    }
+
+    static KnowledgeIndexService buildIndex(DocumentRepository repository, KnowledgeIndexProperties properties,
+                                            EmbeddingService embeddings, ConceptRelations relations) {
         KnowledgeIndexService index = new KnowledgeIndexService(
-                repository, new SectionChunker(parser, properties), embeddings,
-                new ConceptLinks(repository), new ConceptRelations(repository));
+                repository, new SectionChunker(new MarkdownParser(), properties), embeddings,
+                new ConceptLinks(repository), relations);
         index.rebuild();
         return index;
     }

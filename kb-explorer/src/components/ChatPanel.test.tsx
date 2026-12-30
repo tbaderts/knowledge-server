@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient } from '@tanstack/react-query';
+import mermaid from 'mermaid';
 import App from '../App';
 import { kbApi } from '../services/api';
 import type { ChatMessage, ChatStreamEvent, DocMeta } from '../types';
@@ -20,7 +21,7 @@ vi.mock('../services/api', () => ({
     chat: vi.fn(),
   },
 }));
-vi.mock('mermaid', () => ({ default: { initialize: vi.fn(), render: vi.fn(async () => ({ svg: '<svg></svg>' })) } }));
+vi.mock('mermaid', () => ({ default: { initialize: vi.fn(), render: vi.fn(async () => ({ svg: '<svg data-testid="diagram"></svg>' })) } }));
 
 const api = vi.mocked(kbApi);
 
@@ -530,5 +531,148 @@ describe('chat panel', () => {
     expect(links[0].getAttribute('rel')).toBe('noopener noreferrer');
     await click(within(shown).getByText('this'));
     expect(chatShown()).toBe(true);
+  });
+
+  const FENCE = '```';
+  const CHART = 'flowchart LR\n  Active --> Overdue';
+  const DIAGRAM = `${FENCE}mermaid\n${CHART}\n${FENCE}`;
+  const draw = vi.mocked(mermaid.render);
+  const shownAnswer = () => within(panel()).getByTestId('chat-answer');
+  const settle = () => act(async () => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+
+  it('a diagram in an answer is drawn', async () => {
+    const shown = await answer(`The states:\n\n${DIAGRAM}\n\nThat is all.`);
+    expect(await within(shown).findByTestId('diagram')).toBeTruthy();
+    expect(draw.mock.calls.map((c) => c[1])).toEqual([CHART]);
+    expect(within(shown).getByRole('button', { name: 'Copy diagram source' })).toBeTruthy();
+    expect(shown.textContent).not.toContain('flowchart LR');
+  });
+
+  it('an unfinished diagram shows its source', async () => {
+    const calls = driveChat();
+    await openChat();
+    await ask('q');
+    for (const text of [`${FENCE}mermaid\n`, 'flowchart LR\n', '  Active -->']) {
+      await calls[0].send({ type: 'text', text });
+      await settle();
+    }
+    expect(within(shownAnswer()).getByText(/flowchart LR/).tagName).toBe('CODE');
+    expect(draw).not.toHaveBeenCalled();
+    expect(within(shownAnswer()).queryByText('Mermaid diagram error')).toBeNull();
+  });
+
+  it('a finished diagram is drawn once while the answer streams', async () => {
+    const calls = driveChat();
+    await openChat();
+    await ask('q');
+    await calls[0].send({ type: 'text', text: `${DIAGRAM}\n` });
+    const diagram = await within(shownAnswer()).findByTestId('diagram');
+    for (const text of ['\nMore ', 'text, ', `then ${DOCS[1].path}.`]) await calls[0].send({ type: 'text', text });
+    await settle();
+    expect(draw).toHaveBeenCalledTimes(1);
+    expect(within(shownAnswer()).getByTestId('diagram')).toBe(diagram); // the same element
+  });
+
+  it('an answer that ends inside a diagram shows its source', async () => {
+    const calls = driveChat();
+    await openChat();
+    const open = { type: 'text', text: `${FENCE}mermaid\n${CHART}` } as const;
+    const ends = [
+      () => click(within(panel()).getByRole('button', { name: 'Stop' })),
+      () => calls[1].send({ type: 'error', message: 'The model failed' }),
+      () => calls[2].send({ type: 'done', sources: [], incomplete: true }),
+    ];
+    for (const [i, end] of ends.entries()) {
+      await ask('q');
+      await calls[i].send(open);
+      await end();
+      await settle();
+      const last = within(panel()).getAllByTestId('chat-answer').at(-1)!;
+      expect(within(last).getByText(/flowchart LR/).tagName).toBe('CODE');
+    }
+    expect(draw).not.toHaveBeenCalled();
+    expect(within(panel()).queryByText('Mermaid diagram error')).toBeNull();
+  });
+
+  it('text after a broken diagram is still shown', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    draw.mockRejectedValueOnce(new Error('Parse error on line 2'));
+    const shown = await answer(`${DIAGRAM}\n\nThe text after it.`);
+    expect(await within(shown).findByText('Parse error on line 2')).toBeTruthy();
+    expect(within(shown).getByLabelText('Diagram source').textContent).toBe(CHART);
+    expect(within(shown).getByText('The text after it.')).toBeTruthy();
+  });
+
+  it('code in an answer is highlighted and can be copied', async () => {
+    const writeText = vi.fn();
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    const shown = await answer(`${FENCE}java\nint loans = 1;\nreturn loans;\n${FENCE}`);
+    const keyword = [...shown.querySelectorAll<HTMLElement>('code span')].find((e) => e.textContent === 'int');
+    expect(keyword?.style.color).toBeTruthy();
+    await click(within(shown).getByRole('button', { name: 'Copy code' }));
+    expect(writeText).toHaveBeenCalledWith('int loans = 1;\nreturn loans;');
+    vi.unstubAllGlobals();
+  });
+
+  it('an empty block is empty', async () => {
+    const shown = await answer(`Code:\n\n${FENCE}java\n${FENCE}\n\n${DIAGRAM.replace(CHART, '')}`);
+    expect(shown.textContent).not.toContain('undefined');
+    expect(draw).not.toHaveBeenCalled();
+    expect(within(shown).queryByText('Mermaid diagram error')).toBeNull();
+  });
+
+  it('plain code stays plain and an inline path stays a link', async () => {
+    const shown = await answer(`Run \`renew\`, see \`${DOCS[1].path}\`.\n\n${FENCE}\nreturn loan\n${FENCE}`);
+    expect(within(shown).getByText('renew').outerHTML).toBe('<code>renew</code>');
+    expect(within(shown).getByText('return loan').outerHTML).toBe('<code>return loan\n</code>');
+    expect(within(shown).queryByRole('button', { name: 'Copy code' })).toBeNull();
+    await click(within(shown).getByRole('link', { name: DOCS[1].path }));
+    expect(chatShown()).toBe(false);
+    expect(await screen.findByRole('heading', { name: DOCS[1].path })).toBeTruthy();
+  });
+
+  it('a diagram that finishes while the document is shown is there in the chat', async () => {
+    const calls = driveChat();
+    await openChat();
+    await ask('q');
+    await calls[0].send({ type: 'text', text: `${FENCE}mermaid\n` });
+    await show('Document');
+    await calls[0].send({ type: 'text', text: `${CHART}\n${FENCE}` }, { type: 'done', sources: [], incomplete: false });
+    await calls[0].end();
+    await show('Chat');
+    expect(await within(shownAnswer()).findByTestId('diagram')).toBeTruthy();
+  });
+
+  it('stays at the end when the conversation grows, unless the reader has scrolled up', async () => {
+    let grow = () => {};
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) {
+        grow = callback;
+      }
+      observe() {}
+      disconnect() {}
+    });
+    await answer('An answer.');
+    const log = within(panel()).getByRole('log');
+    const scrollTo = vi.fn();
+    log.scrollTo = scrollTo;
+    Object.defineProperties(log, { scrollHeight: { value: 1000 }, clientHeight: { value: 400 } });
+    grow(); // a diagram appears; a conversation that fitted never sent a scroll event
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 1000 });
+    // the event of the panel's own scrolling can arrive after the diagram made the content longer
+    log.scrollTop = 300;
+    fireEvent.scroll(log);
+    grow();
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+    scrollTo.mockClear();
+    log.scrollTop = 100; // the reader scrolls up
+    fireEvent.scroll(log);
+    grow();
+    expect(scrollTo).not.toHaveBeenCalled();
+    log.scrollTop = 600; // and back to the end
+    fireEvent.scroll(log);
+    grow();
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
   });
 });

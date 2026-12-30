@@ -1,13 +1,15 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import ReactMarkdown, { type Options } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { AlertTriangle, FileText, MessageSquare, Send, Sparkles, Square, Trash2 } from 'lucide-react';
 import { kbApi } from '../services/api';
 import { citationForHref, citationPattern, rehypeCitations } from '../okf/citations';
+import { remarkOpenDiagrams } from '../okf/diagrams';
 import { locationForDoc } from '../okf/links';
 import { summariseQuestion, type ChatTurn } from '../okf/chat';
 import type { Chat } from '../hooks/useChat';
+import CodeBlock from './CodeBlock';
 
 type OpenDocument = (path: string, anchor?: string) => void;
 
@@ -62,16 +64,27 @@ function AnswerLink({ href = '', children }: { href?: string; children?: ReactNo
   return <span title={href} className="underline decoration-dotted">{children}</span>;
 }
 
-// One object for all renders, so an answer's links are not mounted again with each streamed piece
-const ANSWER_COMPONENTS: Options['components'] = { a: ({ href, children }) => <AnswerLink href={href}>{children}</AnswerLink> };
+// One object for all renders, so an answer's links and diagrams are not mounted again with each streamed piece
+const ANSWER_COMPONENTS: Options['components'] = {
+  a: ({ href, children }) => <AnswerLink href={href}>{children}</AnswerLink>,
+  code: CodeBlock,
+};
+const ANSWER_REMARK_PLUGINS: Options['remarkPlugins'] = [remarkGfm, remarkOpenDiagrams];
+
+/** An answer's Markdown; memoised, so finished answers are not parsed and highlighted again while another streams. */
+const AnswerText = memo(function AnswerText({ text, rehypePlugins }: { text: string; rehypePlugins: Options['rehypePlugins'] }) {
+  return (
+    <div className="markdown-content">
+      <ReactMarkdown remarkPlugins={ANSWER_REMARK_PLUGINS} rehypePlugins={rehypePlugins} components={ANSWER_COMPONENTS}>{text}</ReactMarkdown>
+    </div>
+  );
+});
 
 function Answer({ turn, rehypePlugins, onSelectDoc }: { turn: ChatTurn; rehypePlugins: Options['rehypePlugins']; onSelectDoc: OpenDocument }) {
   return (
     <div className="mb-4 text-sm" data-testid="chat-answer">
       {turn.text ? (
-        <div className="markdown-content">
-          <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={rehypePlugins} components={ANSWER_COMPONENTS}>{turn.text}</ReactMarkdown>
-        </div>
+        <AnswerText text={turn.text} rehypePlugins={rehypePlugins} />
       ) : (
         turn.status === 'streaming' && <p className="text-muted">Thinking…</p>
       )}
@@ -137,6 +150,10 @@ export default function ChatPanel({ chat, active, selectedDoc, onSelectDoc }: Ch
   }, [documents]);
   const [question, setQuestion] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
+  const lastTop = useRef(0);
+  const scrollToEnd = () => scrollRef.current?.scrollTo?.({ top: scrollRef.current.scrollHeight });
   const available = Boolean(status?.available);
 
   // New text scrolls to the end: at once, or, as a hidden pane cannot scroll, when the chat is shown again
@@ -144,8 +161,19 @@ export default function ChatPanel({ chat, active, selectedDoc, onSelectDoc }: Ch
   useEffect(() => {
     if (!active || scrolledFor.current === chat.turns) return;
     scrolledFor.current = chat.turns;
-    scrollRef.current?.scrollTo?.({ top: scrollRef.current.scrollHeight });
+    atEnd.current = true;
+    scrollToEnd();
   }, [chat.turns, active]);
+
+  // A diagram appears after its text and makes the conversation longer: a reader at the end stays there
+  useEffect(() => {
+    if (!contentRef.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (atEnd.current) scrollToEnd();
+    });
+    observer.observe(contentRef.current);
+    return () => observer.disconnect();
+  }, []);
 
   const submit = () => {
     if (!question.trim() || chat.running || !available) return;
@@ -176,8 +204,19 @@ export default function ChatPanel({ chat, active, selectedDoc, onSelectDoc }: Ch
         </div>
       </div>
 
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto" role="log" aria-label="Conversation">
-        <div className={`${column} py-4`}>
+      <div
+        ref={scrollRef}
+        onScroll={({ currentTarget: e }) => {
+          // Only scrolling up leaves the end: the event of scrollToEnd can arrive after a diagram grew the content
+          if (e.scrollHeight - e.clientHeight - e.scrollTop < 8) atEnd.current = true;
+          else if (e.scrollTop < lastTop.current) atEnd.current = false;
+          lastTop.current = e.scrollTop;
+        }}
+        className="min-h-0 flex-1 overflow-y-auto"
+        role="log"
+        aria-label="Conversation"
+      >
+        <div ref={contentRef} className={`${column} py-4`}>
           <AnswerLinks value={{ known: citations.known, onSelectDoc }}>
             {chat.turns.length === 0 ? (
               <p className="text-xs text-muted">Ask where something is documented, or for a summary of a topic. Answers cite the documents they used.</p>

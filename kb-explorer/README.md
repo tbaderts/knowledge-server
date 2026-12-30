@@ -41,10 +41,10 @@ src/
 ├── App.tsx              # the shell
 ├── components/          # TreeView, SearchBar, SearchResults, DocumentViewer, DocumentHeader,
 │                        # TableOfContents, RelationsPanel, LinksPanel, ChatPanel, HomePage,
-│                        # MermaidDiagram, Badges
+│                        # CodeBlock, MermaidDiagram, Badges
 ├── hooks/               # useChat: the conversation and its requests
-├── okf/                 # pure logic: sidebar, search, searchSession, chat, citations, links,
-│                        # relations, header, status, keyboard
+├── okf/                 # pure logic: sidebar, search, searchSession, chat, citations, diagrams,
+│                        # links, relations, header, status, keyboard
 ├── services/            # api.ts (the /api/kb client), queries.ts (shared queries)
 ├── theme/               # tokens.css and the style and contrast tests
 ├── types/               # API types
@@ -64,7 +64,7 @@ src/
   12 documents". `/` focuses the search, `Esc` clears it, and "Back to results" returns from an
   opened document.
 - **Documents.** Markdown with GitHub-flavoured tables, syntax-highlighted code and Mermaid
-  diagrams; an OKF header (type, status, trust, staleness, tags, sources); a table of contents;
+  diagrams (one that cannot be drawn shows the error and its source; a web link in one opens a new tab); an OKF header (type, status, trust, staleness, tags, sources); a table of contents;
   outgoing links and "cited by". Links between documents open in the explorer; links to other files,
   such as images or JSON, are shown as plain text.
 - **Relations.** The typed relations a document declares in its front matter, grouped by relation
@@ -77,6 +77,8 @@ src/
   - The answer streams in as Markdown and ends with its sources, the documents the model searched
     or read. A source, or the path of a known document in the answer's text (with or without
     `#anchor`), switches to Document and opens it.
+  - Code is highlighted and Mermaid diagrams are drawn, as in a document. While an answer streams, a
+    diagram shows its source until its block is complete.
   - Opening a document in the tree, a search, browser Back/Forward and the home link also switch to
     Document. The conversation, a running answer, the unsent question and the scroll position are
     kept.

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import mermaid from 'mermaid';
 import { AlertTriangle, Copy, Check } from 'lucide-react';
 
@@ -41,31 +41,51 @@ function omsMermaidTheme() {
   };
 }
 
+/** Draws the chart; rejects with Mermaid's message when it cannot. */
+async function draw(chart: string): Promise<string> {
+  mermaid.initialize({
+    startOnLoad: false,
+    // no scripts, handlers or javascript: links from the chart, which a model may have written
+    securityLevel: 'strict',
+    // the error is shown here; Mermaid's own error element would stay at the end of the page
+    suppressErrorRendering: true,
+    theme: 'base',
+    themeVariables: omsMermaidTheme(),
+  });
+  const { svg } = await mermaid.render(`mermaid-${Math.random().toString(36).slice(2, 11)}`, chart);
+  return svg;
+}
+
+/** Links in a diagram never leave the page, which would lose the conversation: web links open a new tab. */
+function openLink(e: React.MouseEvent) {
+  const link = (e.target as Element).closest('a');
+  if (!link) return;
+  e.preventDefault();
+  const href = link.getAttribute('href') ?? link.getAttribute('xlink:href') ?? '';
+  if (/^https?:/i.test(href)) window.open(href, '_blank', 'noopener,noreferrer');
+}
+
 export default function MermaidDiagram({ chart }: MermaidDiagramProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // `html` is kept as one object: with a new one React would write the SVG into the page at each render
+  const [result, setResult] = useState<{ chart: string; html?: { __html: string }; error?: string } | null>(null);
 
   useEffect(() => {
-    if (!containerRef.current) return;
-
-    const renderDiagram = async () => {
-      try {
-        mermaid.initialize({ startOnLoad: false, theme: 'base', themeVariables: omsMermaidTheme() });
-        const id = `mermaid-${Math.random().toString(36).slice(2, 11)}`;
-        const { svg } = await mermaid.render(id, chart);
-        if (containerRef.current) {
-          containerRef.current.innerHTML = svg;
-          setError(null);
-        }
-      } catch (err) {
+    let current = true;
+    draw(chart).then(
+      (svg) => current && setResult({ chart, html: { __html: svg } }),
+      (err: unknown) => {
         console.error('Mermaid rendering error:', err);
-        setError(err instanceof Error ? err.message : 'Failed to render diagram');
-      }
+        if (current) setResult({ chart, error: err instanceof Error ? err.message : 'Failed to render diagram' });
+      },
+    );
+    return () => {
+      current = false;
     };
-
-    renderDiagram();
   }, [chart]);
+
+  // a result of an earlier chart is not this one's
+  const { html, error } = result?.chart === chart ? result : {};
 
   const handleCopy = () => {
     navigator.clipboard.writeText(chart);
@@ -93,7 +113,8 @@ export default function MermaidDiagram({ chart }: MermaidDiagramProps) {
           </span>
           {copyButton('')}
         </div>
-        <pre className="font-mono text-sm whitespace-pre-wrap text-text">{error}</pre>
+        <pre className="p-3 font-mono text-sm whitespace-pre-wrap text-text">{error}</pre>
+        <pre aria-label="Diagram source" className="p-3 font-mono text-sm whitespace-pre-wrap text-muted">{chart}</pre>
       </div>
     );
   }
@@ -101,7 +122,11 @@ export default function MermaidDiagram({ chart }: MermaidDiagramProps) {
   return (
     <div className="group relative my-6">
       {copyButton('absolute top-2 right-2 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100')}
-      <div ref={containerRef} className="flex items-center justify-center overflow-x-auto rounded-md border border-border bg-surface p-6" />
+      <div
+        className="flex items-center justify-center overflow-x-auto rounded-md border border-border bg-surface p-6"
+        onClick={openLink}
+        dangerouslySetInnerHTML={html}
+      />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import DocumentViewer from './DocumentViewer';
 import { kbApi } from '../services/api';
@@ -30,8 +30,8 @@ const CONTENT = [
   '- [ ] returned',
 ].join('\n');
 
-function renderViewer() {
-  vi.mocked(kbApi.readDocument).mockResolvedValue({ path: PATH, content: CONTENT, totalLength: CONTENT.length, from: 0, to: CONTENT.length });
+function renderViewer(content = CONTENT) {
+  vi.mocked(kbApi.readDocument).mockResolvedValue({ path: PATH, content, totalLength: content.length, from: 0, to: content.length });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -60,5 +60,33 @@ describe('DocumentViewer GitHub-flavoured Markdown', () => {
     expect((await screen.findByText('ON_LOAN')).tagName).toBe('DEL');
     const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
     expect(boxes.map((b) => b.checked)).toEqual([true, false]);
+  });
+});
+
+describe('DocumentViewer code', () => {
+  it('highlights a block with a language and copies it', async () => {
+    const writeText = vi.fn();
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    const { container } = renderViewer('```java\nint loans = 1;\nreturn loans;\n```');
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy code' }));
+    expect(writeText).toHaveBeenCalledWith('int loans = 1;\nreturn loans;');
+    // the theme's colours are inline styles: the keyword has one of its own
+    const keyword = [...container.querySelectorAll<HTMLElement>('code span')].find((e) => e.textContent === 'int');
+    expect(keyword?.style.color).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+
+  it('leaves inline code and a block without a language plain', async () => {
+    renderViewer('Run `renew` or\n\n```\nreturn loan\n```');
+    expect((await screen.findByText('renew')).tagName).toBe('CODE');
+    expect(screen.getByText('return loan').tagName).toBe('CODE');
+    expect(screen.queryByRole('button', { name: 'Copy code' })).toBeNull();
+  });
+
+  it('draws a mermaid block', async () => {
+    const { container } = renderViewer('```mermaid\nflowchart LR\n  A --> B\n```');
+    await screen.findByRole('button', { name: 'Copy diagram source' });
+    await waitFor(() => expect(container.querySelector('.markdown-content svg:not(.lucide)')).toBeTruthy());
+    expect(screen.queryByText(/flowchart LR/)).toBeNull();
   });
 });

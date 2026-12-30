@@ -1,15 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { AlertTriangle, Copy, Check } from 'lucide-react';
-import { useState, useEffect, useRef } from 'react';
-import { omsCodeTheme } from '../theme/codeTheme';
+import { AlertTriangle } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { kbApi } from '../services/api';
 import { stripFrontMatter } from '../utils/frontMatter';
 import { resolveDocLink, serverAnchors, slugify } from '../okf/links';
 import DocumentHeader from './DocumentHeader';
-import MermaidDiagram from './MermaidDiagram';
+import CodeBlock from './CodeBlock';
 import HomePage from './HomePage';
 
 interface DocumentViewerProps {
@@ -43,8 +41,6 @@ function scrollToAnchor(anchor: string) {
 }
 
 export default function DocumentViewer({ selectedDoc, anchor, visit, active = true, onSelectDoc }: DocumentViewerProps) {
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
-
   const { data: document, isLoading, error } = useQuery({
     queryKey: ['document', selectedDoc],
     queryFn: () => (selectedDoc ? kbApi.readDocument(selectedDoc) : null),
@@ -65,12 +61,6 @@ export default function DocumentViewer({ selectedDoc, anchor, visit, active = tr
     }, 50);
     return () => clearTimeout(timer);
   }, [document, selectedDoc, anchor, visit, active]);
-
-  const handleCopyCode = (code: string) => {
-    navigator.clipboard.writeText(code);
-    setCopiedCode(code);
-    setTimeout(() => setCopiedCode(null), 2000);
-  };
 
   if (!selectedDoc) return <HomePage onSelectDoc={onSelectDoc} />;
 
@@ -144,45 +134,7 @@ export default function DocumentViewer({ selectedDoc, anchor, visit, active = tr
               }
               return <span title={href} className="underline decoration-dotted">{children}</span>;
             },
-            // react-markdown v10 no longer passes `inline`; fenced blocks are the ones with a language class.
-            // `node`, `style` and `ref` are pulled out so they are not spread onto SyntaxHighlighter.
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars
-            code({ node, className, children, style, ref, ...props }) {
-              const match = /language-(\w+)/.exec(className || '');
-              const codeString = String(children).replace(/\n$/, '');
-              const language = match?.[1];
-
-              // Render Mermaid diagrams
-              if (language === 'mermaid') {
-                return <MermaidDiagram chart={codeString} />;
-              }
-
-              // Render syntax-highlighted code
-              return match ? (
-                <div className="group relative">
-                  <button
-                    onClick={() => handleCopyCode(codeString)}
-                    className="absolute top-2 right-2 rounded-sm border border-border-strong bg-raised p-1.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:bg-overlay"
-                    title="Copy code"
-                    aria-label="Copy code"
-                  >
-                    {copiedCode === codeString ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5 text-muted" />}
-                  </button>
-                  <SyntaxHighlighter
-                    style={omsCodeTheme}
-                    language={language}
-                    PreTag="div"
-                    {...props}
-                  >
-                    {codeString}
-                  </SyntaxHighlighter>
-                </div>
-              ) : (
-                <code className={className} style={style} {...props}>
-                  {children}
-                </code>
-              );
-            },
+            code: CodeBlock,
           }}
         >
           {stripFrontMatter(document.content)}

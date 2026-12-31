@@ -41,3 +41,4 @@ another useful enhancement would be the ability to expand/zoom diagrams in kb-ex
 - 2026-12-30 17:20 — implement → verify
 - 2026-12-30 17:54 — verify run: pass
 - 2026-12-30 17:56 — verify → done
+- 2026-12-30 20:24 — archived

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Knowledge Server">
+  <title>Knowledge Server</title>
+  <rect width="64" height="64" rx="14" fill="#15120d"/>
+  <g transform="translate(8 8.0) scale(0.75)">
+  <path d="M20 9H9V55H20M44 9H55V55H44" fill="none" stroke="#f7f2e8" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="18" y="25" width="28" height="14" rx="3" fill="#f5b544"/>
+  </g>
+</svg>

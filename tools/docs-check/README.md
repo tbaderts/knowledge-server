@@ -56,3 +56,6 @@ Diagrams are hand-written SVG in one house style. Start from an existing one suc
 - no external fonts, images or links.
 
 Root diagrams live in `.github/readme/`, component diagrams in `<component>/docs/images/`.
+
+The logo files in `.github/readme/` (`banner.svg`, `logo-*.svg`, `link-preview.svg`) are not diagrams: they
+have their own colours, and the name is drawn as outlines. `test/brand.test.mjs` checks them.

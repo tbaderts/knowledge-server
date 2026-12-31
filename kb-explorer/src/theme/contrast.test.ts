@@ -73,3 +73,8 @@ test('muted and badge text meet 3:1', () => {
   const selection = [['text-strong on selection', contrast(token('text-strong'), token('selection'))] as const];
   assert.deepEqual(failures([...muted, ...badges, ...accents, ...selection], 3), []);
 });
+
+test('the mark meets 3:1 on the header', () => {
+  const pairs = ['brand', 'text-strong'].map((t) => [`${t} on surface`, contrast(token(t), token('surface'))] as const);
+  assert.deepEqual(failures(pairs, 3), []);
+});

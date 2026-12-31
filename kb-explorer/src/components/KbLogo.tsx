@@ -1,6 +1,6 @@
 /**
- * The explorer's mark: three stacked pages with an accent bookmark. Outlines use `currentColor`; the
- * bookmark uses the accent token. No text, so it needs no font sizes.
+ * The project's mark: citation brackets around one highlighted passage, the drawing of the logo files in
+ * `.github/readme/`. Brackets and lines use `currentColor`; the passage uses the brand token.
  */
 interface KbLogoProps {
   size?: number | string;
@@ -12,17 +12,18 @@ export default function KbLogo({ size = 28, className = '' }: KbLogoProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 32 32"
+      viewBox="0 0 64 64"
       fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       role="img"
       aria-label="KB Explorer logo"
     >
-      <rect x="9" y="3" width="17" height="22" rx="2" stroke="currentColor" strokeWidth="1.5" opacity="0.4" />
-      <rect x="7" y="5" width="17" height="22" rx="2" stroke="currentColor" strokeWidth="1.5" opacity="0.7" />
-      <rect x="5" y="7" width="17" height="22" rx="2" stroke="currentColor" strokeWidth="1.5" />
-      <path d="M15 7 V16 L17.5 14 L20 16 V7" fill="var(--kb-accent)" />
+      <path d="M19 8H8V56H19M45 8H56V56H45" stroke="currentColor" strokeWidth="5" />
+      <path d="M20 20H44M20 44H36" stroke="currentColor" strokeWidth="4.5" />
+      <rect x="16" y="26.5" width="32" height="11" rx="2.5" fill="var(--kb-brand)" />
     </svg>
   );
 }

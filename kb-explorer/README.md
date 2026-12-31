@@ -97,7 +97,7 @@ src/
   - When chat is off on the server, the chat says why and the input is disabled.
 - **Design tokens.** Colours and font sizes come only from `src/theme/tokens.css` (dark theme).
   `src/theme/styleRules.test.ts` and `src/theme/contrast.test.ts` enforce the rules and WCAG
-  contrast.
+  contrast. The logo's amber, `--kb-brand`, is for the logo only.
 
 ## Run
 

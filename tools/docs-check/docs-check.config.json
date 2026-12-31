@@ -1,7 +1,7 @@
 {
   "root": {
     "file": "README.md",
-    "minSvg": 2,
+    "minSvg": 3,
     "sections": ["Overview", "Architecture", "Components", "Quick start", "Configuration", "MCP clients", "Development", "License"],
     "sectionLinks": { "License": "LICENSE" }
   },

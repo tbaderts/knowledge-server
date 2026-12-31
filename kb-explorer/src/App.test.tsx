@@ -83,6 +83,17 @@ describe('KB explorer', () => {
     await screen.findByText('Loan Lifecycle');
   });
 
+  it('the header shows the mark', async () => {
+    renderApp();
+    const header = within(screen.getByRole('banner'));
+    const logos = header.getAllByRole('img', { name: 'KB Explorer logo' });
+    expect(logos).toHaveLength(1);
+    expect([...logos[0].querySelectorAll('path')].map((p) => p.getAttribute('stroke'))).toEqual(['currentColor', 'currentColor']);
+    expect([...logos[0].querySelectorAll('rect')].map((r) => r.getAttribute('fill'))).toEqual(['var(--kb-brand)']);
+    expect(logos[0].closest('a')?.getAttribute('aria-label')).toBe('KB Explorer home');
+    await screen.findByText('Loan Lifecycle');
+  });
+
   it('the results header counts sections and documents', async () => {
     api.searchHybrid.mockResolvedValue([hit(DOCS[0].path), hit(DOCS[1].path), hit(DOCS[0].path)]);
     renderApp();

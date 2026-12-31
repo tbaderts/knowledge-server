@@ -1,7 +1,6 @@
-# knowledge-server
-
-**Cited, section-level search over your markdown, for coding agents and the people who work with
-them.**
+<p align="center">
+  <img src=".github/readme/banner.svg" alt="Knowledge Server: cited, section-level search over your markdown, for coding agents and the people who work with them" width="100%">
+</p>
 
 Point it at one or more folders of markdown (specifications, concepts, decisions, guides). Agents
 get hybrid keyword and semantic search through the Model Context Protocol (MCP), every hit carries a
